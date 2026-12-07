@@ -15,10 +15,10 @@ const copyDir = (src, dst) => {
     if (fs.statSync(s).isDirectory()) copyDir(s, d); else fs.copyFileSync(s, d);
   }
 };
-for (const font of ['limelight', 'special-elite']) {
+for (const [font, css] of [['limelight', 'index.css'], ['special-elite', 'index.css'], ['josefin-sans', '600.css']]) {
   const dir = `node_modules/@fontsource/${font}`;
   fs.mkdirSync(`www/fonts/${font}`, { recursive: true });
-  fs.copyFileSync(`${dir}/index.css`, `www/fonts/${font}/index.css`);
+  fs.copyFileSync(`${dir}/${css}`, `www/fonts/${font}/${css}`);
   copyDir(`${dir}/files`, `www/fonts/${font}/files`);
 }
 
@@ -29,6 +29,7 @@ const swap = (from, to) => {
 };
 swap('https://cdn.jsdelivr.net/npm/@fontsource/limelight@5/index.css', 'fonts/limelight/index.css');
 swap('https://cdn.jsdelivr.net/npm/@fontsource/special-elite@5/index.css', 'fonts/special-elite/index.css');
+swap('https://cdn.jsdelivr.net/npm/@fontsource/josefin-sans@5/600.css', 'fonts/josefin-sans/600.css');
 
 // the browser loads three.js from a CDN through an import map; the app loads the bundled copy instead
 const a = html.indexOf('<!--THREE-LOADER-START-->'), b = html.indexOf('<!--THREE-LOADER-END-->');

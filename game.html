@@ -4,9 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#120c08">
-<title>Asas de Pedal HD — Wings Over Brasil</title>
+<title>Wings over Brasil</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/limelight@5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/special-elite@5/index.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/josefin-sans@5/600.css">
+<style>/* HD: Limelight stays for titles and big numbers; buttons, lists and labels use a clearer 1920s geometric sans */
+:root{--menu:"Josefin Sans","Trebuchet MS",sans-serif}
+.btn,.city .n,.pphead .n,#dMain,#caption,#csChapter,#csName,#rotate b,.dl #hudCity,.stepper span,#simVal,.pc small,.iconbtn{font-family:var(--menu);font-weight:600}
+.btn{letter-spacing:.11em;font-size:16px;padding:11px 22px 9px}.city .n{font-size:18px;letter-spacing:.04em}#dMain{letter-spacing:.09em;font-size:18px}
+</style>
 <style>
 :root{--ink:#1b1410;--cream:#f2e6c9;--gold:#c9a54a;--gold2:#e8c96a;--green:#2f5b3e;--red:#8c2f1f;--deco:'Limelight',Georgia,serif;--type:'Special Elite','Courier New',monospace}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -215,8 +221,8 @@ html:not(.native-app) #btnExit,.native-app #btnFs{display:none}
     <div style="flex:1">
     <div class="presents">PEDAL POWER GAMES · APRESENTA</div>
     <div class="orn">◆ ◇ ◆</div>
-    <h1>ASAS DE PEDAL</h1>
-    <div class="sub">WINGS OVER BRASIL · 1926</div>
+    <h1>WINGS OVER BRASIL</h1>
+    <div class="sub">ASAS SOBRE O BRASIL · 1926</div>
     <div class="orn">◆ ◇ ◆</div>
     <div class="press">— tap or press any key —</div>
     </div>
@@ -226,7 +232,7 @@ html:not(.native-app) #btnExit,.native-app #btnFs{display:none}
 <!-- MAIN MENU -->
 <div id="menu" class="screen dim">
   <div class="card">
-    <h2>ASAS DE PEDAL</h2>
+    <h2>WINGS OVER BRASIL</h2>
     <div class="orn">◆ ◇ ◆</div>
     <div class="col" style="margin:0 auto;max-width:320px">
       <button class="btn primary" data-go="story">História · Story</button>
@@ -884,11 +890,11 @@ HD.waterNormals=(()=>{const S2=256,hg=new Float32Array(S2*S2),TAU=Math.PI*2,rr=m
   for(let y=0;y<S2;y++)for(let x=0;x<S2;x++){let v=0;for(const[a,b,p,m]of wv)v+=Math.sin(TAU*(a*x+b*y)/S2+p)*m/Math.hypot(a,b);hg[y*S2+x]=v;}
   const c=document.createElement('canvas');c.width=c.height=S2;const g=c.getContext('2d'),im=g.createImageData(S2,S2);
   for(let y=0;y<S2;y++)for(let x=0;x<S2;x++){const dx=hg[y*S2+(x+1)%S2]-hg[y*S2+(x+S2-1)%S2],dy=hg[((y+1)%S2)*S2+x]-hg[((y+S2-1)%S2)*S2+x];
-    let nx=-dx*1.2,ny=-dy*1.2,nz=1;const L=Math.hypot(nx,ny,nz);const i=(y*S2+x)*4;im.data[i]=(nx/L*.5+.5)*255;im.data[i+1]=(ny/L*.5+.5)*255;im.data[i+2]=(nz/L*.5+.5)*255;im.data[i+3]=255;}
+    let nx=-dx*.55,ny=-dy*.55,nz=1;const L=Math.hypot(nx,ny,nz);const i=(y*S2+x)*4;im.data[i]=(nx/L*.5+.5)*255;im.data[i+1]=(ny/L*.5+.5)*255;im.data[i+2]=(nz/L*.5+.5)*255;im.data[i+3]=255;}
   g.putImageData(im,0,0);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;})();
 HD.water=new THREE.Water(new THREE.PlaneGeometry(14000,14000),{textureWidth:512,textureHeight:512,waterNormals:HD.waterNormals,
   sunDirection:HD.lightDir.clone(),sunColor:0xffd8a8,waterColor:0x0b3442,distortionScale:2.2,fog:true});
-HD.water.rotation.x=-Math.PI/2;HD.water.material.uniforms.size.value=3.2;HD.water.visible=false;scene.add(HD.water);
+HD.water.rotation.x=-Math.PI/2;HD.water.material.uniforms.size.value=1.6;HD.water.visible=false;scene.add(HD.water);
 HD.rt=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
 HD.composer=new THREE.EffectComposer(renderer,HD.rt);HD.composer.addPass(new THREE.RenderPass(scene,camera));
 HD.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.1,.25,4);HD.composer.addPass(HD.bloom);HD.composer.addPass(new THREE.OutputPass());
@@ -947,7 +953,7 @@ HD.applyLook=(LK,C)=>{
   HD.water.visible=wet&&q;ground.visible=!HD.water.visible;
   ground.material=wet?waterMat:landMat;ground.material.color.set(C.ground);ground.userData.y=wet?HD.waterY:-.6;
   const wu=HD.water.material.uniforms;wu.waterColor.value.set(C.ground).multiplyScalar(L.moon?.12:.32);wu.sunColor.value.set(L.col).multiplyScalar(key==='day'?.55:.3);wu.sunDirection.value.copy(ld);
-  wu.distortionScale.value=key==='storm'?4:2.2;
+  wu.distortionScale.value=key==='storm'?2.6:.9;
   HD.cloudMats.forEach((m,i)=>m.color.set(L.cloud[1]).lerp(new THREE.Color(L.cloud[0]),i/3).multiplyScalar(.9/L.exp));
   HD.rwMatOpacity=C===CITIES.manaus?.62:.32;if(HD.rwMat)HD.rwMat.opacity=HD.rwMatOpacity;
 };

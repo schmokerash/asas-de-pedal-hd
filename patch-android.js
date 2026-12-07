@@ -60,3 +60,12 @@ if (!g.includes('signingConfigs')) {
   fs.writeFileSync(gr, g);
 }
 console.log('patched android project');
+
+// App icon: copy the launcher icons made from icon/source.jpg over Capacitor's defaults.
+const copyRes = (src, dst) => {
+  for (const f of fs.readdirSync(src)) {
+    const s = `${src}/${f}`, d = `${dst}/${f}`;
+    if (fs.statSync(s).isDirectory()) { fs.mkdirSync(d, { recursive: true }); copyRes(s, d); } else fs.copyFileSync(s, d);
+  }
+};
+copyRes('icon/res', 'android/app/src/main/res');
