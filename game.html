@@ -934,15 +934,23 @@ HD.water=new THREE.Water(new THREE.PlaneGeometry(14000,14000),{textureWidth:512,
 {const wm=HD.water.material;wm.uniforms.reflGain={value:.7};
   wm.fragmentShader=wm.fragmentShader.replace('uniform sampler2D mirrorSampler;','uniform sampler2D mirrorSampler;\nuniform float reflGain;')
     .replace('reflectionSample + specularLight, reflectance','reflectionSample * reflGain + specularLight, reflectance * reflGain');
-  // keep the star field out of the mirror: point stars reflect as square specks
-  const ob=HD.water.onBeforeRender;HD.water.onBeforeRender=function(...a){const v=stars.visible;stars.visible=false;ob.apply(this,a);stars.visible=v;};}
+  // Low graphics: no mirror at all, the water reflects a painted sky colour (plus the sun's glints)
+  wm.uniforms.uLow={value:0};wm.uniforms.uSkyCol={value:new THREE.Color('#9ab8cc')};
+  wm.fragmentShader=wm.fragmentShader.replace('uniform float reflGain;','uniform float reflGain;\nuniform float uLow;\nuniform vec3 uSkyCol;')
+    .replace('vec3 reflectionSample = vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) );',
+      'vec3 reflectionSample = uLow > .5 ? uSkyCol * ( .85 + .3 * distortion.x * 10. ) : vec3( texture2D( mirrorSampler, mirrorCoord.xy / mirrorCoord.w + distortion ) );');
+  // the mirror pass: only every second frame, and without the stars (square specks), the city blocks and street trees (a costly blur at this size)
+  HD.noMir=[];HD.mirN=0;HD.mirOK=false;
+  const ob=HD.water.onBeforeRender;HD.water.onBeforeRender=function(...a){if(!HDQ())return;if((HD.mirN++&1)&&HD.mirOK)return;
+    const v=stars.visible;stars.visible=false;for(const o of HD.noMir)o.visible=false;
+    ob.apply(this,a);stars.visible=v;for(const o of HD.noMir)o.visible=true;HD.mirOK=true;};}
 HD.water.rotation.x=-Math.PI/2;HD.water.material.uniforms.size.value=1.6;HD.water.visible=false;scene.add(HD.water);
 HD.rt=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
 HD.composer=new THREE.EffectComposer(renderer,HD.rt);HD.composer.addPass(new THREE.RenderPass(scene,camera));
 HD.bloom=new THREE.UnrealBloomPass(new THREE.Vector2(256,256),.1,.25,4);HD.composer.addPass(HD.bloom);HD.composer.addPass(new THREE.OutputPass());
 HD.render=()=>{if(HDQ())HD.composer.render();else renderer.render(scene,camera);};
 HD.resize=(w,h)=>{HD.composer.setPixelRatio(renderer.getPixelRatio());HD.composer.setSize(w,h);};
-HD.gfx=()=>{const q=HDQ();renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q?1.75:1));
+HD.gfx=()=>{const q=HDQ();HD.water.material.uniforms.uLow.value=q?0:1;HD.mirOK=false;renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,q?1.75:1));
   if(renderer.shadowMap.enabled!==q){renderer.shadowMap.enabled=q;scene.traverse(o=>{if(o.material)[].concat(o.material).forEach(m=>m.needsUpdate=true);});}
   if(HD.city)HD.applyLook(HD.look,HD.city);};
 // looks: sun height and direction, air, light strength
@@ -995,7 +1003,7 @@ HD.applyLook=(LK,C)=>{
   HD.water.visible=wet&&q;ground.visible=!HD.water.visible;
   ground.material=wet?waterMat:landMat;ground.material.color.set(wet?(C.waterCol||C.ground):C.ground);ground.userData.y=wet?HD.waterY:-.6;
   const wu=HD.water.material.uniforms;wu.waterColor.value.set(C.waterCol||C.ground).multiplyScalar(L.moon?.12:.32);wu.sunColor.value.set(L.col).multiplyScalar(key==='day'?.55:.3);wu.sunDirection.value.copy(ld);
-  wu.distortionScale.value=key==='storm'?2.6:.9;wu.reflGain.value=L.moon?.5:key==='storm'?.6:.68;
+  wu.distortionScale.value=key==='storm'?2.6:.9;wu.reflGain.value=L.moon?.5:key==='storm'?.6:.68;wu.uLow.value=q?0:1;HD.mirOK=false;
   HD.cloudMats.forEach((m,i)=>m.color.set(L.cloud[1]).lerp(new THREE.Color(L.cloud[0]),i/3).multiplyScalar(.9/L.exp));
   HD.rwMatOpacity=C===CITIES.manaus?.62:.32;if(HD.rwMat)HD.rwMat.opacity=HD.rwMatOpacity;
 };
@@ -1055,6 +1063,8 @@ HD.fitModel=root=>{const ud=root.userData;if(ud.model||!HD.planeTpl)return;
   for(const c of ud.body.children)if(!ud.keep.has(c))c.visible=false;
   ud.pil.position.set(0,P.py,P.pz);ud.body.add(m);ud.model=m;};
 try{new THREE.GLTFLoader().load('models/libelula.glb',g=>{HD.planeTpl=g.scene;HD.planes.forEach(HD.fitModel);},undefined,()=>{});}catch(e){}
+
+{const al=HD.applyLook;HD.applyLook=(...a)=>{const r=al(...a);if(scene.fog)HD.water.material.uniforms.uSkyCol.value.copy(scene.fog.color);return r;};}
 
 
 /* ---------- merged geometry builder (one mesh per scenery chunk) ---------- */
@@ -2216,7 +2226,7 @@ function makeCity(key,D){
         FAR.forEach(([x,z],i)=>{const man=key==='newyork'&&REAL.inManhattan(x,z,P),h=man?25+Math.pow(rnd(),1.5)*140:F[0]+rnd()*(F[1]-F[0]),w=STY.grid*(.55+rnd()*.3);
           E.set(0,key==='newyork'?-.506:REAL.street(x,z)+(rnd()-.5)*.3,0);Qt.setFromEuler(E);M.compose(V.set(x,terrainH(x,z)-1,z),Qt,Sc.set(w,h,w*(.8+rnd()*.4)));im.setMatrixAt(i,M);
           cc.set(pick(rnd,F[2])).offsetHSL(0,0,(rnd()-.5)*.08);im.setColorAt(i,cc);});
-        im.castShadow=false;im.receiveShadow=true;im.frustumCulled=false;G.add(im);}}
+        im.castShadow=false;im.receiveShadow=true;im.userData.noMirror=true;im.frustumCulled=false;G.add(im);}}
     // park trees
     for(let gx=X0;gx<X0+TW;gx+=20)for(let gz=Z0;gz<Z0+TH;gz+=20){const x=gx+(rnd()-.5)*12,z=gz+(rnd()-.5)*12;
       if(!inPark(x,z)||landS(x,z)<8||rnd()<.35)continue;LP.x=x;LP.z=z;LP.fresh=true;pTree(b,x,z,.9+rnd()*.5,STY.tree||'#4f7a35');}
@@ -2225,7 +2235,8 @@ function makeCity(key,D){
       if(landS(x,z)>-14||Math.abs(o)<25)continue;LP.x=x;LP.z=z;LP.fresh=true;b.lift=false;
       if(STY.river)pRiverboat(b,x,z,-RH[i]+(rnd()<.5?0:Math.PI));else pBoat(b,x,z,-RH[i]+rnd()*3,rnd);b.lift=true;n++;}
     const m=b.build(chunkMat);if(m){m.castShadow=m.receiveShadow=true;G.add(m);}instBuild(b,G);
-    for(const k in BS){const cm=BS[k].build(HD.cityMat);if(!cm)continue;HD.facTag(cm.geometry,+k);cm.castShadow=cm.receiveShadow=true;G.add(cm);}
+    for(const k in BS){const cm=BS[k].build(HD.cityMat);if(!cm)continue;HD.facTag(cm.geometry,+k);cm.castShadow=cm.receiveShadow=true;cm.userData.noMirror=true;G.add(cm);}
+    G.traverse(o=>{if(o.isInstancedMesh)o.userData.noMirror=true;});
     if(LB){const lm=LB.build(lightMat);if(lm)G.add(lm);}LB=prevLB;
     for(const o of HD.xm)G.add(o);HD.xm=null;
     // clouds
@@ -2273,11 +2284,11 @@ const REAL=(()=>{
     for(let d=tg*.82;d<=tg*1.22;d+=15){const e=d+60,p=M.pathAt(e+20),g=M.ground(p.x,p.z),sc=M.baseAt(e)+M.baseAt(e-120)*.5+(g<-1?0:160)+Math.abs(d-tg)*.004;if(sc<bs){bs=sc;bd=d;}}
     return bd/SPEED/60;};
   R.set=(k,night)=>{const m=k&&R.ready(k)?R.maps[k]:null;
-    if(R.cur)scene.remove(R.cur);R.cur=null;R.map=m;R.on=!!m;if(!m)return;
+    if(R.cur)scene.remove(R.cur);R.cur=null;R.map=m;R.on=!!m;HD.noMir=[];HD.mirOK=false;if(!m)return;
     const ck=k+(night?'|n':'');if(!R.cache[ck]){const pn=NIGHT_ON;NIGHT_ON=night;R.cache[ck]=m.build();NIGHT_ON=pn;}
     // keep at most two built cities in memory
     const keys=Object.keys(R.cache);if(keys.length>2)for(const kk of keys.slice(0,keys.length-2))if(kk!==ck){R.cache[kk].traverse(o=>{if(o.isInstancedMesh)o.dispose();else if(o.geometry&&!o.isSprite&&!o.userData.shared)o.geometry.dispose();});delete R.cache[kk];}
-    R.cur=R.cache[ck];scene.add(R.cur);};
+    R.cur=R.cache[ck];scene.add(R.cur);HD.noMir=[];R.cur.traverse(o=>{if(o.userData.noMirror)HD.noMir.push(o);});HD.mirOK=false;};
   // searchlights stand on solid ground beside the city's landmarks and sights, never on the water
   R.anchors=()=>{const m=R.map;if(m._anch)return m._anch;const out=[];
     for(const[x,z]of m.spots()){let best=null;
