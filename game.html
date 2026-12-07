@@ -1267,7 +1267,7 @@ const TREE={
 const treeMat=new THREE.MeshStandardMaterial({vertexColors:true}),canopyMat=new THREE.MeshStandardMaterial({vertexColors:true});
 const _ie=new THREE.Euler(),_iq=new THREE.Quaternion(),_ip=new THREE.Vector3(),_is=new THREE.Vector3(),_im=new THREE.Matrix4(),_ic=new THREE.Color();
 function tPush(b,k,x,y,z,s,col,ry=0,rz=0,sy=s){if(b.side)k+='|'+b.side;(b.inst[k]||(b.inst[k]=[])).push(x,y,z,s,sy,ry,rz,col);}
-function instBuild(b,parent){
+function instBuild(b,parent){if(b.boats)HD.boatsAdd(b,parent);
   for(const kk in b.inst){const a=b.inst[kk],n=a.length/8;if(!n)continue;const k=kk.split('|')[0],tinted=k!=='trunk'&&k!=='tall'&&k!=='ptrunk';
     // a light proxy geometry per batch, sharing the tree's buffers but with a bounding sphere around its instances, so batches off-screen are skipped
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;for(let i=0;i<n;i++){const o=i*8;x0=Math.min(x0,a[o]);x1=Math.max(x1,a[o]);y0=Math.min(y0,a[o+1]);y1=Math.max(y1,a[o+1]);z0=Math.min(z0,a[o+2]);z1=Math.max(z1,a[o+2]);}
@@ -1983,6 +1983,127 @@ HD.FL={paris:0,london:1,venice:2,newyork:3,lisboa:4,colonial:5,terracotta:6,slat
   // tag a built mesh (or the blocks' box) with its facade/roof pair
   HD.facTag=(geo,k)=>{geo.setAttribute('fac',new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(k),1));};
 }
+/* ---------- HD: boats — real hull shapes per type, bobbing on the water, wakes and funnel smoke, lit at night ---------- */
+// every boat is its own small mesh sharing one geometry per type; a chunk/city keeps its boats in userData.boats for the animator
+HD.BOATS={venice:['gondola','gondola','gondola','vaporetto','motor'],paris:['bateau','bateau','peniche'],london:['barge','tug','barge','peniche'],
+  newyork:['tug','tug','ferry','sail'],lisboa:['fragata','fragata','fishing'],rio:['fishing','sail','saveiro','fishing'],salvador:['saveiro','saveiro','fishing'],
+  manaus:['gaiola','gaiola','fishing'],cairo:['felucca'],def:['fishing','sail','fishing']};
+HD.BIG={venice:['vaporetto','motor','gondola'],paris:['bateau','peniche'],london:['tug','barge','peniche'],newyork:['tug','ferry'],lisboa:['fragata','tug'],
+  manaus:['gaiola'],cairo:['felucca'],def:['peniche','bateau']};
+HD.MOVING={vaporetto:5,bateau:4,peniche:3,tug:4,ferry:5,gaiola:3,motor:7,gondola:1.4};
+{
+  const BG={},boatMat=chunkMat.clone();boatMat.side=THREE.DoubleSide;boatMat.polygonOffset=false;
+  // loft a hull along z (bow at -z): t=+1 bow, t=-1 stern
+  function hull(g,o){
+    const L=o.L,W=o.W,D=o.D,N=16,dr=o.draft??.35,band=o.band??.45,secs=[];
+    for(let k=0;k<=N;k++){const t=1-2*k/N,z=-t*L/2;
+      const hw=W/2*(t>0?1-Math.pow(t,o.bow??2.4):1-(1-(o.trans??.55))*Math.pow(-t,o.stern??4));
+      const top=D+(o.sheer??.25)*t*t+(t>0?(o.rise??0)*Math.pow(t,4):(o.riseS??0)*Math.pow(-t,4));
+      secs.push({z,hw:Math.max(hw,.02),top,mid:D*band,bot:-dr});}
+    const quad=(a,b,c,d,col,ref)=>{ // outward-facing by a reference point inside the hull
+      const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2],nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx,
+        mx=(a[0]+c[0])/2-ref[0],my=(a[1]+c[1])/2-ref[1],mz=(a[2]+c[2])/2-ref[2];
+      if(nx*mx+ny*my+nz*mz<0){g.tri(a,c,b,col);g.tri(a,d,c,col);}else{g.tri(a,b,c,col);g.tri(a,c,d,col);}};
+    for(let k=0;k<N;k++){const A=secs[k],B=secs[k+1],ref=[0,D*.4,(A.z+B.z)/2];
+      for(const s of[-1,1]){
+        quad([s*A.hw,A.top,A.z],[s*B.hw,B.top,B.z],[s*B.hw*.98,B.mid,B.z],[s*A.hw*.98,A.mid,A.z],o.top,ref);
+        quad([s*A.hw*.98,A.mid,A.z],[s*B.hw*.98,B.mid,B.z],[s*B.hw*.55,B.bot,B.z],[s*A.hw*.55,A.bot,A.z],o.bot,ref);
+        quad([s*A.hw*.55,A.bot,A.z],[s*B.hw*.55,B.bot,B.z],[0,B.bot-.1,B.z],[0,A.bot-.1,A.z],o.bot,ref);}
+      // deck, a little below the gunwale
+      const dy=o.deckY??-.18;quad([-A.hw*.93,A.top+dy,A.z],[-B.hw*.93,B.top+dy,B.z],[B.hw*.93,B.top+dy,B.z],[A.hw*.93,A.top+dy,A.z],o.deck,[0,-5,(A.z+B.z)/2]);}
+    const S=secs[N];if(S.hw>.1)for(const s of[-1,1]){g.tri([0,S.bot-.1,S.z],[s*S.hw*.55,S.bot,S.z],[s*S.hw*.98,S.mid,S.z],o.bot);g.tri([0,S.bot-.1,S.z],[s*S.hw*.98,S.mid,S.z],[s*S.hw,S.top,S.z],o.top);g.tri([0,S.bot-.1,S.z],[s*S.hw,S.top,S.z],[0,S.top,S.z],o.top);}
+    return secs;}
+  const sail=(g,pts,col)=>{for(let i=1;i+1<pts.length;i++)g.tri(pts[0],pts[i],pts[i+1],col);};
+  // windows: a dark band on the body, plus a matching lit band for the night version
+  const win=(g,l,x,y,z,w,h,d,lit=true)=>{g.add('box','#2c3640',x,y,z,w+.08,h,d+.08);if(lit)l.add('box','#ffd890',x,y,z,w+.12,h*.8,d+.12);};
+  const T={
+    fishing(g,l,c){hull(g,{L:8,W:2.6,D:1.1,top:c,bot:'#7a2a20',deck:'#9a7a55',bow:2,trans:.6});g.add('box','#f2eee4',0,.95,1.3,1.6,1.5,2);win(g,l,0,1.75,1.3,1.6,.45,2);g.add('box','#3a5a7a',0,2.45,1.3,1.8,.12,2.3);g.add('cyl6','#6a5a48',0,.9,-1.6,.07,4.5,.07);return{f:[]};},
+    sail(g,l,c){hull(g,{L:9,W:2.6,D:1,top:'#f4f2ea',bot:c,deck:'#b89a70',bow:2.2,trans:.5});g.add('cyl6','#c8c0b0',0,.8,-.8,.08,10,.08);
+      sail(g,[[0,10.6,-.8],[0,1.6,-.8],[0,1.6,3.6]],'#f2ecdc');sail(g,[[0,9.6,-.95],[0,1.3,-.95],[0,1.3,-4.2]],'#ece4d0');return{f:[]};},
+    saveiro(g,l,c){hull(g,{L:12,W:3.6,D:1.4,top:c,bot:'#f0ece0',deck:'#8a6a48',band:.5,bow:2,trans:.6,sheer:.4});g.add('cyl6','#5a4a38',0,1.2,-2,.12,7,.12);
+      sail(g,[[0,1.6,-5.6],[0,12.5,2.8],[0,1.7,3.6]],'#e8d6b0');return{f:[]};},
+    felucca(g,l,c){hull(g,{L:10,W:2.6,D:1,top:'#f2eee4',bot:'#2a5a8a',deck:'#a08060',band:.6,bow:1.8,trans:.45,sheer:.45});g.add('cyl6','#6a5a48',0,.9,-1.8,.1,6,.1);
+      sail(g,[[0,1.4,-5.2],[0,13.5,3.2],[0,1.4,2.6]],'#f6f2e8');return{f:[]};},
+    gondola(g,l){hull(g,{L:11,W:1.4,D:.55,top:'#121212',bot:'#121212',deck:'#3a2a20',bow:1.6,stern:1.8,trans:.05,sheer:.15,rise:1.3,riseS:.8,draft:.2});
+      g.add('box','#d8d8d8',0,1.1,-5.35,.06,.9,.35);g.add('box','#8a2a2a',0,.45,.6,1,.25,1.6);
+      g.add('box','#f2f2f2',0,.75,3.9,.42,.75,.28);g.add('box','#1a2a5a',0,.4,3.9,.4,.45,.28);g.add('box','#e8c8a8',0,1.62,3.9,.22,.24,.22);g.add('cyl6','#c8b070',0,1.8,3.9,.2,.06,.2);
+      g.add('box','#8a6a40',.35,.2,3.4,.06,.06,3.6,0,-.55,0);return{f:[]};},
+    motor(g,l){hull(g,{L:9,W:2.4,D:.9,top:'#8a5228',bot:'#e8e2d4',deck:'#9a6a38',bow:1.8,trans:.7,band:.35});g.add('box','#f2eee4',0,.75,.6,1.9,1.1,3.2);win(g,l,0,1.4,.6,1.9,.4,3.2);g.add('box','#8a5228',0,1.85,.6,2,.12,3.4);return{f:[]};},
+    vaporetto(g,l){hull(g,{L:23,W:4.4,D:1.2,top:'#4a4a4a',bot:'#2a2a2a',deck:'#5a5a5a',bow:1.6,trans:.8,sheer:.1});g.add('box','#e4dcc0',0,1,1.5,4,2.4,15);win(g,l,0,2,1.5,4,1,15);
+      g.add('box','#3a5a3a',0,3.4,1.5,4.3,.15,15.6);g.add('box','#e4dcc0',0,1,-7.2,2.2,2.8,2.4);win(g,l,0,2.6,-7.2,2.2,.8,2.4);g.add('box','#f2c020',0,3.9,-7.2,.5,.5,.5);return{f:[]};},
+    bateau(g,l){hull(g,{L:30,W:6,D:1.2,top:'#2a3440',bot:'#1a2028',deck:'#7a6a5a',bow:1.8,trans:.75,sheer:.1});g.add('box','#9ab8c8',0,1,1,5.4,2.3,24);l.add('box','#ffe0a8',0,1.2,1,5.5,1.4,23.6);
+      for(let z=-10;z<=12;z+=2.75)g.add('box','#e8e4da',0,3.2,z,5.6,.12,.18);g.add('box','#e8e4da',0,3.25,1,.18,.14,24);g.add('box','#e8e4da',0,1,-12.5,2.4,2.6,2.4);return{f:[]};},
+    peniche(g,l,c){hull(g,{L:38,W:5,D:1.6,top:'#1a1a1a',bot:'#8a2a1e',deck:'#3a3a3a',band:.35,bow:1.4,trans:.85,sheer:.05});g.add('box','#4a3a2a',0,1.4,-2,4.4,.9,24);
+      g.add('box','#f2eee4',0,1.4,15,3.6,2.6,4);win(g,l,0,3.2,15,3.6,.7,4);g.add('box','#1a1a1a',0,4.1,15,3.9,.15,4.3);g.add('box',c,1.4,2.4,10.5,1.6,1.1,2.6);return{f:[]};},
+    barge(g,l){hull(g,{L:26,W:6,D:1.8,top:'#1a1a1a',bot:'#3a2a20',deck:'#6a5a48',bow:1.8,trans:.7,sheer:.3});g.add('box','#4a3a2a',0,1.6,0,4.6,.6,10);
+      g.add('cyl6','#5a4a38',0,1.6,-3,.22,22,.22);g.add('cyl6','#5a4a38',0,1.6,10.5,.12,10,.12);
+      sail(g,[[0,23,-3],[0,3.4,-3],[0,3.4,7.5],[0,19,9.5]],'#8a3a24');sail(g,[[0,17,-3.3],[0,2.8,-3.3],[0,2.6,-12.5]],'#9a4228');sail(g,[[0,11.2,10.5],[0,3.5,10.5],[0,3.5,13.5]],'#8a3a24');
+      g.add('box','#5a4a38',0,12,3.2,.12,.12,15,0,-.85,0);return{f:[]};},
+    tug(g,l){hull(g,{L:28,W:8,D:2.6,top:'#1a1a1a',bot:'#8a2a1e',deck:'#5a4a40',band:.4,bow:1.6,trans:.7,sheer:.5});
+      g.add('box','#f2eee4',0,2.4,2,5.2,2.8,9);win(g,l,0,4.2,2,5.2,.8,9);g.add('box','#f2eee4',0,5.2,-.5,4,2.6,4.2);win(g,l,0,6.7,-.5,4,1,4.2);g.add('box','#2a2a2a',0,7.8,-.5,4.4,.2,4.6);
+      g.add('cyl8','#c4402a',0,5.2,4.3,1.2,4.2,1.2);g.add('cyl8','#1a1a1a',0,9.2,4.3,1.25,.9,1.25);g.add('cyl8','#f2eee4',0,8.3,4.3,1.24,.5,1.24);
+      for(const s of[-1,1])for(let z=-5;z<=5;z+=2.5)g.add('cyl6','#2a2a2a',s*3.85,1.6,z,.45,.4,.45,0,0,Math.PI/2);return{f:[[0,10.2,4.3]]};},
+    ferry(g,l){hull(g,{L:90,W:20,D:4,top:'#e8741a',bot:'#2a2a2a',deck:'#5a5a5a',band:.45,bow:1.3,stern:1.3,trans:.05,sheer:.2});
+      for(const[y,w,len]of[[3.6,18,76],[7.4,16,70],[11,12,40]]){g.add('box','#e8741a',0,y,0,w,3.8,len);win(g,l,0,y+2.1,0,w,1.2,len);}
+      for(const z of[-14,14]){g.add('box','#f2eee4',0,14.6,z,6,3,5);win(g,l,0,15.9,z,6,1,5);}g.add('cyl8','#2a2a2a',0,14.6,0,1.4,4,1.4);return{f:[[0,19,0]]};},
+    fragata(g,l){hull(g,{L:20,W:5,D:1.8,top:'#e8e2d0',bot:'#141414',deck:'#6a5a48',band:.84,bow:1.8,trans:.6,sheer:.45,rise:.4});
+      g.add('cyl6','#5a4a38',0,1.6,-3,.2,14,.2);sail(g,[[0,15.5,-3],[0,3.2,-3],[0,3.2,6.5],[0,13,7.5]],'#7a3a22');sail(g,[[0,14,-3.2],[0,2.6,-3.2],[0,2.6,-10.5]],'#8a4428');return{f:[]};},
+    gaiola(g,l){hull(g,{L:26,W:6,D:1.4,top:'#f2eee4',bot:'#2a5aa0',deck:'#8a7a60',band:.55,bow:1.6,trans:.8,sheer:.15});
+      g.add('box','#f2eee4',0,1.2,1,5.6,.25,22);g.add('box','#f2eee4',0,3.8,1,5.8,.25,22.4);g.add('box','#2a5aa0',0,6.4,1,6,.25,22.6);
+      for(const s of[-1,1])for(let z=-9;z<=11;z+=2.5){g.add('box','#f2eee4',s*2.7,1.4,z,.15,5,.15);}
+      for(const y of[2.2,4.8])for(const s of[-1,1])g.add('box','#2a5aa0',s*2.85,y,1,.08,.5,22);
+      const hc=['#d84a3a','#f2c020','#3a8a4a','#4a6ac8','#e07020'];for(let i=0;i<10;i++)g.add('box',hc[i%5],(i%2?.9:-.9),2.6,-8+i*2,.6,.5,1.4);
+      g.add('box','#f2eee4',0,6.6,-8,4,1.8,4);win(g,l,0,7.4,-8,4,.7,4);l.add('box','#ffd890',0,2.6,1,5.7,1.4,21.6);l.add('box','#ffd890',0,5.2,1,5.9,1.2,22);return{f:[]};},
+    liner(g,l){hull(g,{L:110,W:16,D:9,top:'#1a1a1a',bot:'#8c2f1f',deck:'#b8a888',band:.2,bow:1.7,trans:.6,sheer:.35,rise:1.2});
+      g.add('box','#f2eee4',0,8.8,4,13,4.6,64);win(g,l,0,10.6,4,13,1,64);g.add('box','#f2eee4',0,13.4,6,10.5,3.6,44);win(g,l,0,15,6,10.5,.9,44);g.add('box','#f2eee4',0,17,-12,8,3,8);win(g,l,0,18.6,-12,8,1,8);
+      const F=[];for(const z of[-6,8,22]){g.add('cyl8','#c4502a',0,16.5,z,2.3,11,2.9,0,.0,0);g.add('cyl8','#1a1a1a',0,26,z+.5,2.35,2,2.95);F.push([0,28.5,z+1]);}
+      for(const s of[-1,1])for(let z=-20;z<=30;z+=6.5)g.add('box','#f2eee4',s*5.6,13.6,z,1.4,1,4.6);
+      g.add('cyl6','#c8c0b0',0,9,-44,.25,22,.25);g.add('cyl6','#c8c0b0',0,9,42,.25,20,.25);return{f:F};},
+  };
+  const COLS=['#2a5a8a','#c84a3a','#3a7a4a','#e8c040','#4a8ac8','#d86a2a'];
+  HD.boatGeo=(type,ci)=>{const k=type+'|'+ci;if(BG[k])return BG[k];
+    const g=new GB(),l=new GB(),r=T[type](g,l,COLS[ci%COLS.length]);
+    const m=g.build(boatMat),lm=l.build(lightMat);
+    m.geometry.computeBoundingSphere();return BG[k]={geo:m.geometry,lgeo:lm&&lm.geometry,f:r.f};};
+  // smoke and wake
+  const puffTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),gr=g.createRadialGradient(32,32,2,32,32,30);
+    gr.addColorStop(0,'rgba(255,255,255,1)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,64,64);return new THREE.CanvasTexture(c);})();
+  const wakeMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.42,depthWrite:false,vertexColors:true,fog:true});
+  const wakeGeo=len=>{const g=new THREE.BufferGeometry(),p=[],c=[];
+    // two foam lines spreading back from the stern, fading out, plus a crescent at the bow
+    for(const s of[-1,1]){for(let i=0;i<10;i++){const a=i/10,b=(i+1)/10,za=len*.45+a*len*2.4,zb=len*.45+b*len*2.4,xa=s*(len*.12+a*len*.6),xb=s*(len*.12+b*len*.6),w=.9+a*2;
+      p.push(xa,0,za, xb,0,zb, xb+s*w,0,zb, xa,0,za, xb+s*w,0,zb, xa+s*w,0,za);const fa=1-a,fb=1-b;c.push(fa,fa,fa,fb,fb,fb,fb,fb,fb,fa,fa,fa,fb,fb,fb,fa,fa,fa);}}
+    for(let i=0;i<8;i++){const a=-1+i/4,b=-1+(i+1)/4,r=len*.09;p.push(0,0,-len*.48, Math.sin(a)*r*2.2,0,-len*.48+Math.cos(a)*r, Math.sin(b)*r*2.2,0,-len*.48+Math.cos(b)*r);c.push(1,1,1,.6,.6,.6,.6,.6,.6);}
+    g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g;};
+  const WG={};
+  // a prefab: records the boat; the builder adds the meshes once the chunk/city is built
+  HD.boat=(b,x,z,ry,type,r,mv)=>{(b.boats||(b.boats=[])).push({x,z,ry,type,ci:Math.floor((r?r():Math.abs(Math.sin(x*12.9+z*78.2)))*6),mv});};
+  HD.boatsAdd=(b,parent)=>{const list=[];
+    for(const o of b.boats){const B=HD.boatGeo(o.type,o.ci),m=new THREE.Mesh(B.geo,boatMat);m.userData.shared=true;m.castShadow=true;m.receiveShadow=true;
+      m.position.set(o.x,0,o.z);m.rotation.set(0,o.ry,0,'YXZ');m.matrixAutoUpdate=true;
+      if(B.lgeo&&NIGHT_ON){const lm=new THREE.Mesh(B.lgeo,lightMat);lm.userData.shared=true;m.add(lm);}
+      const ud={ph:Math.abs(Math.sin(o.x*.37+o.z*.11))*6.3,amp:o.type==='liner'||o.type==='ferry'?.12:o.type==='gondola'?.08:.22,mv:o.mv||null,len:B.geo.boundingSphere.radius*2,puffs:[]};
+      if(ud.mv){const L=Math.round(ud.len);const w=new THREE.Mesh(WG[L]||(WG[L]=wakeGeo(L)),wakeMat);w.userData.shared=true;w.position.y=.08;w.renderOrder=1;m.add(w);}
+      if(B.f.length&&HDQ())for(const f of B.f)for(let k=0;k<5;k++){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:puffTex,color:0x9a9a9a,transparent:true,depthWrite:false,fog:true}));
+        sp.userData.f=f;sp.userData.k=k;m.add(sp);ud.puffs.push(sp);}
+      m.userData.boat=ud;parent.add(m);list.push(m);}
+    parent.userData.boats=(parent.userData.boats||[]).concat(list);b.boats=null;};
+  // the animator: bob and roll everyone; boats under way follow the loop's river line and stop short of the bank
+  HD.boatTick=(now)=>{const dt=Math.min(.1,Math.max(0,(now-(HD._bt||now))/1000));HD._bt=now;const t=now/1000,wy=HD.waterY||0,storm=HD.water&&HD.water.material.uniforms.distortionScale.value>2?2.2:1;
+    const doGroup=G=>{const bs=G.userData.boats;if(!bs)return;for(const m of bs){const u=m.userData.boat;
+      if(u.mv&&REAL.on&&S){const M=REAL.map,sp=u.mv.v*dt;if(!u.stop){u.mv.s+=sp*u.mv.dir;const p=M.pathAt(u.mv.s),x=p.x+Math.cos(p.h)*u.mv.o,z=p.z+Math.sin(p.h)*u.mv.o;
+          const g=M.ground(x+Math.sin(p.h)*u.mv.dir*u.len*.7,z-Math.cos(p.h)*u.mv.dir*u.len*.7);
+          if(g>-1.5){u.mv.s-=sp*u.mv.dir;u.stop=1;}else{m.position.x=x;m.position.z=z;m.rotation.y=-p.h+(u.mv.dir>0?0:Math.PI);}}}
+      m.position.y=wy+Math.sin(t*1.3+u.ph)*u.amp*storm;m.rotation.z=Math.sin(t*.9+u.ph*1.7)*.035*storm*(u.amp>.1?1:.4);m.rotation.x=Math.sin(t*1.1+u.ph)*.02*storm;
+      for(const sp of u.puffs){const f=sp.userData.f,a=((t*.32+sp.userData.k/5+u.ph)%1);sp.position.set(f[0],f[1]+a*9,f[2]+a*(u.stop||!u.mv?3:12));const sc=1.5+a*7;sp.scale.set(sc,sc,1);sp.material.opacity=(1-a)*.45;}}};
+    for(const c of scene.children){doGroup(c);if(c.userData.boats===undefined&&c.children.length&&c.isMesh)for(const k of c.children)doGroup(k);}};
+  const _hr=HD.render;HD.render=()=>{try{HD.boatTick(performance.now());}catch(e){}_hr();};
+}
+// the game's boat prefabs, now the proper boats for each city
+function cityBoats(big){const c=S&&S.city;return(big?HD.BIG:HD.BOATS)[c]||(big?HD.BIG.def:HD.BOATS.def);}
+pBoat=function(b,x,z,ry,r){const L=cityBoats(false),t=L[Math.floor((r?r():.5)*L.length)%L.length];HD.boat(b,x,z,ry,t,r);};
+pRiverboat=function(b,x,z,ry){const L=cityBoats(true),h=Math.abs(Math.sin(x*3.1+z*1.7)*43758.5)%1;HD.boat(b,x,z,ry,L[Math.floor(h*L.length)]);};
+pLiner=function(b,x,z,ry){HD.boat(b,x,z,ry,'liner');};
 /* ---------- HD: real-map cities. Rio first: the true coastline, hills at their real heights, a real sightseeing loop ---------- */
 function makeRio(){
   const R={key:'rio',ready:false,group:null,len:0};
@@ -2128,7 +2249,7 @@ function makeRio(){
     // boats in the bay and off the beaches
     {const b=new GB();b.lift=false;b.inst={};const br=mulberry32(77);let n=0;
       for(let i=0;i<300&&n<30;i++){const c=i%2?P(-22.978,-43.178):P(-22.935,-43.160),x=c[0]+(br()-.5)*2600,z=c[1]+(br()-.5)*2000;if(landS(x,z)>-60)continue;pBoat(b,x,z,br()*6.3,br);n++;}
-      const m=b.build(chunkMat);if(m){m.castShadow=true;G.add(m);}}
+      const m=b.build(chunkMat);if(m){m.castShadow=true;G.add(m);}if(b.boats)HD.boatsAdd(b,G);}
     // clouds, with a wisp on Corcovado to fly out of
     {HD.cloudGroup=new THREE.Group();const cr=mulberry32(31);
       for(let i=0;i<36;i++){const a=cr()*6.28,d=800+cr()*6500;HD.cloud(TCX+Math.cos(a)*d,1000+cr()*600,TCZ+Math.sin(a)*d,4+cr()*4,cr);}
@@ -2230,10 +2351,12 @@ function makeCity(key,D){
     // park trees
     for(let gx=X0;gx<X0+TW;gx+=20)for(let gz=Z0;gz<Z0+TH;gz+=20){const x=gx+(rnd()-.5)*12,z=gz+(rnd()-.5)*12;
       if(!inPark(x,z)||landS(x,z)<8||rnd()<.35)continue;LP.x=x;LP.z=z;LP.fresh=true;pTree(b,x,z,.9+rnd()*.5,STY.tree||'#4f7a35');}
-    // boats on the water near the loop
-    for(let k=0,n=0;k<400&&n<26;k++){const i=(rnd()*NS)|0,o=(rnd()-.5)*700,x=RX[i]+Math.cos(RH[i])*o,z=RZ[i]+Math.sin(RH[i])*o;
-      if(landS(x,z)>-14||Math.abs(o)<25)continue;LP.x=x;LP.z=z;LP.fresh=true;b.lift=false;
-      if(STY.river)pRiverboat(b,x,z,-RH[i]+(rnd()<.5?0:Math.PI));else pBoat(b,x,z,-RH[i]+rnd()*3,rnd);b.lift=true;n++;}
+    // boats on the water near the loop: the city's own kinds, some under way along the river
+    {const TY=HD.BOATS[key]||HD.BOATS.def,NB=key==='venice'?44:30;
+      for(let k=0,n=0;k<900&&n<NB;k++){const i=(rnd()*NS)|0,o=(rnd()-.5)*700,x=RX[i]+Math.cos(RH[i])*o,z=RZ[i]+Math.sin(RH[i])*o;
+        const t=TY[(rnd()*TY.length)|0],big=t==='ferry'||t==='liner'?60:t==='peniche'||t==='bateau'||t==='tug'||t==='vaporetto'||t==='barge'||t==='fragata'||t==='gaiola'?22:10;
+        if(landS(x,z)>-big||Math.abs(o)<25)continue;const dir=rnd()<.5?1:-1,v=HD.MOVING[t];
+        HD.boat(b,x,z,-RH[i]+(dir>0?0:Math.PI)+(v?0:(rnd()-.5)*1.2),t,rnd,v&&rnd()<.75?{s:i*STEP,o,dir,v:v*(.8+rnd()*.4)}:null);n++;}}
     const m=b.build(chunkMat);if(m){m.castShadow=m.receiveShadow=true;G.add(m);}instBuild(b,G);
     for(const k in BS){const cm=BS[k].build(HD.cityMat);if(!cm)continue;HD.facTag(cm.geometry,+k);cm.castShadow=cm.receiveShadow=true;cm.userData.noMirror=true;G.add(cm);}
     G.traverse(o=>{if(o.isInstancedMesh)o.userData.noMirror=true;});
