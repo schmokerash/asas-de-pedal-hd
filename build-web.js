@@ -24,6 +24,8 @@ for (const [font, css] of [['limelight', 'index.css'], ['special-elite', 'index.
 
 // 3D models (the Libélula, later the landmarks)
 copyDir('models', 'www/models');
+// ground textures
+copyDir('textures', 'www/textures');
 
 let html = fs.readFileSync('game.html', 'utf8');
 const swap = (from, to) => {

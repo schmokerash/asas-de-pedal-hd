@@ -928,7 +928,7 @@ HD.horizon=()=>{ // average the sky colour just above the horizon, so the haze m
     renderer.readRenderTargetPixels(rt,0,0,W,H,buf);for(let i=0;i<W*H;i++){r+=THREE.DataUtils.fromHalfFloat(buf[i*4]);g+=THREE.DataUtils.fromHalfFloat(buf[i*4+1]);b+=THREE.DataUtils.fromHalfFloat(buf[i*4+2]);n++;}}
   renderer.setRenderTarget(null);rt.dispose();return new THREE.Color().setRGB(r/n,g/n,b/n);};
 HD.applyLook=(LK,C)=>{
-  HD.look=LK;HD.city=C;LK=LK||{};
+  HD.look=LK;HD.city=C;LK=LK||{};if(HD.terrSet)HD.terrSet();
   const key=LK.night?'night':LK.storm?'storm':LK===DUSK?'dusk':LK===DAWN?'dawn':'day',L=HD.LOOKS[key],q=HDQ();
   // greyer city skies (London, São Paulo) get thicker air
   const hsl={};new THREE.Color(C.sky[0]).getHSL(hsl);const grey=clamp((.42-hsl.s)/.3,0,1);
@@ -1159,7 +1159,7 @@ function terrColour(x,z,ny,out){
 function buildTile(ix,iz,hint){
   const N=TC+1,M=N+2,st=TILE/TC,x0=ix*TILE,z0=iz*TILE,H=new Float32Array(M*M);
   nearest(x0+TILE/2,z0+TILE/2,hint,2600);const hs=NP.s;
-  const pos=new Float32Array(N*N*3),nor=new Float32Array(N*N*3),col=new Float32Array(N*N*3),uv=new Float32Array(N*N*2),keep=[];
+  const pos=new Float32Array(N*N*3),nor=new Float32Array(N*N*3),col=new Float32Array(N*N*3),uv=new Float32Array(N*N*2),keep=[],spl=new Float32Array(N*N*4);
   const gs=[];
   for(let j=0;j<M;j++)for(let i=0;i<M;i++){const x=x0+(i-1)*st,z=z0+(j-1)*st;groundAt(x,z,hs);H[j*M+i]=GA.h;
     if(i>0&&j>0&&i<=N&&j<=N)gs.push([GA.g,GA.e,GA.land,GA.beach,GA.cliff]);}
@@ -1169,13 +1169,13 @@ function buildTile(ix,iz,hint){
     let nx=(H[k-1]-H[k+1])/(2*st),nz=(H[k-M]-H[k+M])/(2*st),ny=1;const L=Math.hypot(nx,ny,nz);nx/=L;ny/=L;nz/=L;
     pos[v*3]=x;pos[v*3+1]=h;pos[v*3+2]=z;nor[v*3]=nx;nor[v*3+1]=ny;nor[v*3+2]=nz;uv[v*2]=x/55;uv[v*2+1]=z/55;
     const q=gs[v];GA.g=q[0];GA.e=q[1];GA.land=q[2];GA.beach=q[3];GA.cliff=q[4];
-    terrColour(x,z,ny,_tc);col[v*3]=_tc.r;col[v*3+1]=_tc.g;col[v*3+2]=_tc.b;keep[v]=h>-1.6;
+    HD.splat(x,z,ny,spl,v);terrColour(x,z,ny,_tc);col[v*3]=_tc.r;col[v*3+1]=_tc.g;col[v*3+2]=_tc.b;keep[v]=h>-1.6;
   }
   const idx=[];
   for(let j=0;j<TC;j++)for(let i=0;i<TC;i++){const a=j*N+i,b=a+1,c=a+N,d=c+1;if(!(keep[a]||keep[b]||keep[c]||keep[d]))continue;idx.push(a,c,b,b,c,d);}
   const g=new THREE.BufferGeometry();
   g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('normal',new THREE.BufferAttribute(nor,3));
-  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setIndex(idx);
+  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.setAttribute('uv',new THREE.BufferAttribute(uv,2));g.setAttribute('splat',new THREE.BufferAttribute(spl,4));g.setIndex(idx);
   g.computeBoundingSphere();const m=new THREE.Mesh(g,terrMat);m.receiveShadow=m.castShadow=true;scene.add(m);return m;
 }
 function tilesClear(){for(const m of tiles.values()){scene.remove(m);m.geometry.dispose();}tiles.clear();}
@@ -1823,6 +1823,77 @@ HD.facePath=(x,z)=>{const q=pathAt(LP.s||0);return Math.atan2(q.x-x,q.z-z);};
     for(let i=0;i<3;i++){[x,z]=rot(p.x,p.z,ry,sg*(110+i*30),-40);one(x,z,24,16);}
     for(let i=0;i<8;i++){[x,z]=rot(p.x,p.z,ry,-sg*(90+(i%4)*22),20+(i>>2)*26);b.add('box','#c8ae7a',x,0,z,14,5,9,ry+.2);}};
 }
+/* ---------- HD: textured ground (textures/*.jpg) blended by slope, forest, shore and fields ---------- */
+HD.TX={};HD.TXM={};
+{
+  const ph=new THREE.DataTexture(new Uint8Array([255,255,255,255]),1,1);ph.needsUpdate=true;
+  const one=()=>new THREE.Vector3(1,1,1);
+  HD.TU={tBase:{value:ph},tForest:{value:ph},tRock:{value:ph},tSand:{value:ph},tEarth:{value:ph},
+    mBase:{value:one()},mForest:{value:one()},mRock:{value:one()},mSand:{value:one()},mEarth:{value:one()},uTS:{value:14},uPure:{value:.22}};
+  // each city's main ground and its shore
+  HD.TBASE={saopaulo:'paving',venice:'paving',newyork:'paving',cairo:'desert',manaus:'forest'};
+  HD.terrSet=()=>{const city=S&&S.city,U=HD.TU,set=(k,n)=>{if(HD.TX[n]){U['t'+k].value=HD.TX[n];U['m'+k].value.copy(HD.TXM[n]);}};
+    set('Base',HD.TBASE[city]||'grass');set('Forest','forest');set('Rock','rock');set('Sand',city==='cairo'?'desert':'beach');set('Earth','earth');};
+  for(const n of['grass','forest','rock','beach','desert','earth','paving']){
+    new THREE.TextureLoader().load('textures/'+n+'.jpg',t=>{
+      t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=renderer.capabilities.getMaxAnisotropy();
+      // the texture's average colour, so the city's own ground colours still lead and the texture adds the detail
+      const c=document.createElement('canvas');c.width=c.height=16;const g=c.getContext('2d');g.drawImage(t.image,0,0,16,16);
+      const d=g.getImageData(0,0,16,16).data;let r=0,gg=0,b=0;for(let i=0;i<d.length;i+=4){r+=d[i];gg+=d[i+1];b+=d[i+2];}
+      const k=1/(255*256),col=new THREE.Color().setRGB(r*k,gg*k,b*k,THREE.SRGBColorSpace);
+      HD.TX[n]=t;HD.TXM[n]=new THREE.Vector3(col.r,col.g,col.b);if(S)HD.terrSet();},undefined,()=>{});
+  }
+  terrMat.map=null;
+  terrMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,HD.TU);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 splat;varying vec4 vSplat;varying vec3 vWP;varying vec3 vWN;')
+      .replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvSplat=splat;vWP=(modelMatrix*vec4(transformed,1.)).xyz;vWN=normalize(mat3(modelMatrix)*objectNormal);');
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nuniform sampler2D tBase,tForest,tRock,tSand,tEarth;uniform vec3 mBase,mForest,mRock,mSand,mEarth;uniform float uTS,uPure;varying vec4 vSplat;varying vec3 vWP;varying vec3 vWN;')
+      .replace('#include <map_fragment>',`
+        vec2 uvA=vWP.xz/uTS,uvB=mat2(.8,-.6,.6,.8)*vWP.xz/(uTS*3.7)+.37;
+        #define TS2(t) (texture2D(t,uvA).rgb*.6+texture2D(t,uvB).rgb*.4)
+        vec3 rB=TS2(tBase),rF=TS2(tForest),rS=TS2(tSand),rE=TS2(tEarth);
+        vec3 an=abs(normalize(vWN));an/=an.x+an.y+an.z;
+        vec3 rR=texture2D(tRock,vWP.zy/uTS).rgb*an.x+texture2D(tRock,vWP.xy/uTS).rgb*an.z+texture2D(tRock,uvA).rgb*an.y;
+        vec4 w=clamp(vSplat,0.,1.);vec3 raw=rB,nrm=rB/mBase;
+        raw=mix(raw,rE,w.w);nrm=mix(nrm,rE/mEarth,w.w);
+        raw=mix(raw,rF,w.x);nrm=mix(nrm,rF/mForest,w.x);
+        raw=mix(raw,rS,w.z);nrm=mix(nrm,rS/mSand,w.z);
+        raw=mix(raw,rR,w.y);nrm=mix(nrm,rR/mRock,w.y);
+        diffuseColor.rgb*=nrm;`)
+      .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb,raw,uPure);');};
+  terrMat.needsUpdate=true;
+}
+// per-vertex weights: x forest, y rock, z sand, w bare earth (brownish fields)
+HD.splat=(x,z,ny,out,v)=>{const T=TER,G=GA;
+  const slope=Math.sqrt(Math.max(0,1-ny*ny))/Math.max(ny,.05),rk=clamp(clamp((slope-.55)*1.6,0,1)+G.cliff,0,1);
+  let sand=G.beach;if(G.g<.4&&G.g>-1.2&&T.kind!=='land')sand=Math.max(sand,.7);
+  const fm=forestMask(x,z)*.85;let earth=0;
+  if(T.fields){const q=vnoise(x/T.fs+11.3,z/T.fs-4.2)*.7+vnoise(x/(T.fs*.55)-2,z/(T.fs*.55)+9)*.3;const c=_tc2.set(T.fields[Math.floor(q*T.fields.length*2.6)%T.fields.length]);
+    if(c.r>c.g*1.02)earth=.75;}
+  out[v*4]=fm;out[v*4+1]=rk;out[v*4+2]=sand;out[v*4+3]=earth;};
+// Copacabana's wave-pattern calçadão: black and white Portuguese pavement along Rio's beachfront
+HD.calcadaMat=(()=>{const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d'),rr=mulberry32(19);
+  g.fillStyle='#efe9dc';g.fillRect(0,0,512,128);g.fillStyle='#24201c';
+  for(let k=0;k<3;k++){g.beginPath();for(let x=0;x<=512;x+=4){const y=18+k*40+Math.sin(x/512*Math.PI*4)*13;x?g.lineTo(x,y):g.moveTo(x,y);}
+    for(let x=512;x>=0;x-=4)g.lineTo(x,34+k*40+Math.sin(x/512*Math.PI*4)*13);g.fill();}
+  // individual stones
+  const im=g.getImageData(0,0,512,128),d=im.data;
+  for(let y=0;y<128;y++)for(let x=0;x<512;x++){const i=(y*512+x)*4,edge=(x%5===0||y%5===0)?.82:1,n=.92+rr()*.12;for(let k=0;k<3;k++)d[i+k]=Math.min(255,d[i+k]*edge*n);}
+  g.putImageData(im,0,0);
+  const t=new THREE.CanvasTexture(c);t.wrapS=THREE.RepeatWrapping;t.anisotropy=renderer.capabilities.getMaxAnisotropy();
+  return new THREE.MeshStandardMaterial({map:t,roughness:.7,polygonOffset:true,polygonOffsetFactor:-2});})();
+HD.calcada=(m,d0)=>{const T=TER;if(!T||T.kind==='land'||!T.inner)return;
+  const pos=[],uv=[],idx=[];let run=-1;
+  for(let s=d0;s<=d0+CH;s+=4){const p=pathAt(s),cx=Math.cos(p.h),cz=Math.sin(p.h);
+    let sg=0;for(const g of[1,-1])if(terrBase(s,g*(T.inner+6)).land>.5&&terrBase(s,g*(T.inner-6)).beach>.5)sg=g;
+    if(!sg){run=-1;continue;}
+    const n=pos.length/3;
+    for(const a of[T.inner+.5,T.inner+8.5]){const x=p.x+cx*sg*a,z=p.z+cz*sg*a;pos.push(x,groundAt(x,z,s).h+.15,z);}
+    uv.push(s/9,0,s/9,1);
+    if(run>=0)idx.push(n-2,n-1,n,n-1,n+1,n);run=n;}
+  if(!idx.length)return;
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+  const me=new THREE.Mesh(g,HD.calcadaMat);me.receiveShadow=true;me.material.side=THREE.DoubleSide;m.add(me);};
 
 CITIES.venice.ter.inner=CITIES.venice.coast.inner;
 /* =====================================================================
@@ -2131,6 +2202,7 @@ function buildChunk(i){
   m.add(HD.cloudGroup);HD.cloudGroup=null;for(const o of HD.xm)m.add(o);HD.xm=null;
   if(!HD.rwMat)HD.rwMat=new THREE.MeshStandardMaterial({vertexColors:true,transparent:true,opacity:HD.rwMatOpacity||.32,roughness:.15,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   {const wm=HD.wb.build(HD.rwMat);if(wm){wm.renderOrder=3;m.add(wm);}HD.wb=null;}
+  if(S.city==='rio')HD.calcada(m,d0);
   if(LB){const lm=LB.build(lightMat);if(lm)m.add(lm);}LB=null;
   scene.add(m);return m;
 }
