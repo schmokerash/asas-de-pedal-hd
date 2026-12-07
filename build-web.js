@@ -26,6 +26,8 @@ for (const [font, css] of [['limelight', 'index.css'], ['special-elite', 'index.
 copyDir('models', 'www/models');
 // ground textures
 copyDir('textures', 'www/textures');
+// recorded music tracks
+copyDir('music', 'www/music');
 
 let html = fs.readFileSync('game.html', 'utf8');
 const swap = (from, to) => {

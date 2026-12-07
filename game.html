@@ -825,6 +825,43 @@ function musUpdate(){
   if(Math.abs(vol-Mus.vol)>.005){Mus.vol=vol;Mus.bus.gain.setTargetAtTime(vol,C.currentTime,.5);}
 }
 
+/* ---------- HD: recorded tracks (play the real recording when there is one, otherwise the built-in band) ---------- */
+const REC={valsa:1,charleston:1,foxtrot:1,rag:1,caravana:1,tango:1,galope:1,habanera:1};
+Mus.recGain=.5;
+// recordings skip the band's room reverb and tone filter (they're already mixed), but follow the same music volume
+function recBus(){if(!Mus.recBus){const C=Snd.ctx;Mus.recBus=C.createGain();Mus.recBus.gain.value=Mus.vol;Mus.recBus.connect(C.destination);}return Mus.recBus;}
+const _musUpdate=musUpdate;
+musUpdate=function(){_musUpdate();if(Mus.recBus&&Math.abs(Mus.recBus._v-Mus.vol)>.004||Mus.recBus&&Mus.recBus._v==null){Mus.recBus._v=Mus.vol;Mus.recBus.gain.setTargetAtTime(Mus.vol,Snd.ctx.currentTime,.5);}};
+function recStop(fade){const r=Mus.rec;if(!r)return;Mus.rec=null;const C=Snd.ctx;
+  r.g.gain.setTargetAtTime(0,C.currentTime,fade?.45:.05);setTimeout(()=>{try{r.el.pause();r.el.removeAttribute('src');r.el.load();r.src.disconnect();r.g.disconnect();}catch(e){}},fade?2200:300);}
+function recStart(name){
+  const C=Snd.ctx,el=new Audio();el.preload='auto';el.src='music/'+name+'.mp3';
+  try{el.preservesPitch=true;}catch(e){}
+  const src=C.createMediaElementSource(el),g=C.createGain();g.gain.value=0;src.connect(g);g.connect(recBus());
+  g.gain.setTargetAtTime(Mus.recGain,C.currentTime+.05,.25);
+  const r={el,src,g,name,failed:false,rate:1};
+  el.addEventListener('error',()=>{r.failed=true;});
+  el.play().catch(()=>{r.failed=true;});
+  Mus.rec=r;
+}
+const _startTune=startTune;
+startTune=function(name){
+  recStop(true);
+  if(REC[name]&&!Mus.noRec){Mus.song=SONGS[name];Mus.plan=null;Mus.nowPlaying=SONGS[name].title;recStart(name);return;}
+  _startTune(name);if(Snd.ctx)Mus.next=Snd.ctx.currentTime+.15;
+};
+const _musTick=musTick;
+musTick=function(){
+  if(!Snd.ctx||!Mus.pool)return;
+  if(Mus.rec||(Mus.song&&!Mus.plan)){const r=Mus.rec;
+    if(Mus.pending){Mus.pool=Mus.pending;Mus.pending=null;startTune(nextTune(Mus.pool));}
+    else if(!r||r.el.ended||r.failed){if(r&&r.failed){REC[r.name]=0;}startTune(nextTune(Mus.pool));}
+    else{const want=Math.round(Mus.mul*50)/50;if(Math.abs(want-r.rate)>.001){r.rate=want;r.el.playbackRate=want;}}
+    if(Mus.rec||(Mus.song&&!Mus.plan))return;}
+  _musTick();
+};
+// the app may be backgrounded: keep the recording in step with the music switch
+document.addEventListener('visibilitychange',()=>{const r=Mus.rec;if(!r)return;if(document.hidden)r.el.pause();else if(ST().music)r.el.play().catch(()=>{});});
 /* ---------------- Wake lock / fullscreen ---------------- */
 let wakeLock=null;
 async function wake(on){try{
