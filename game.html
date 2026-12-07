@@ -894,6 +894,11 @@ HD.waterNormals=(()=>{const S2=256,hg=new Float32Array(S2*S2),TAU=Math.PI*2,rr=m
   g.putImageData(im,0,0);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.NoColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;return t;})();
 HD.water=new THREE.Water(new THREE.PlaneGeometry(14000,14000),{textureWidth:512,textureHeight:512,waterNormals:HD.waterNormals,
   sunDirection:HD.lightDir.clone(),sunColor:0xffd8a8,waterColor:0x0b3442,distortionScale:2.2,fog:true});
+{const wm=HD.water.material;wm.uniforms.reflGain={value:.7};
+  wm.fragmentShader=wm.fragmentShader.replace('uniform sampler2D mirrorSampler;','uniform sampler2D mirrorSampler;\nuniform float reflGain;')
+    .replace('reflectionSample + specularLight, reflectance','reflectionSample * reflGain + specularLight, reflectance * reflGain');
+  // keep the star field out of the mirror: point stars reflect as square specks
+  const ob=HD.water.onBeforeRender;HD.water.onBeforeRender=function(...a){const v=stars.visible;stars.visible=false;ob.apply(this,a);stars.visible=v;};}
 HD.water.rotation.x=-Math.PI/2;HD.water.material.uniforms.size.value=1.6;HD.water.visible=false;scene.add(HD.water);
 HD.rt=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
 HD.composer=new THREE.EffectComposer(renderer,HD.rt);HD.composer.addPass(new THREE.RenderPass(scene,camera));
@@ -953,7 +958,7 @@ HD.applyLook=(LK,C)=>{
   HD.water.visible=wet&&q;ground.visible=!HD.water.visible;
   ground.material=wet?waterMat:landMat;ground.material.color.set(wet?(C.waterCol||C.ground):C.ground);ground.userData.y=wet?HD.waterY:-.6;
   const wu=HD.water.material.uniforms;wu.waterColor.value.set(C.waterCol||C.ground).multiplyScalar(L.moon?.12:.32);wu.sunColor.value.set(L.col).multiplyScalar(key==='day'?.55:.3);wu.sunDirection.value.copy(ld);
-  wu.distortionScale.value=key==='storm'?2.6:.9;
+  wu.distortionScale.value=key==='storm'?2.6:.9;wu.reflGain.value=L.moon?.5:key==='storm'?.6:.68;
   HD.cloudMats.forEach((m,i)=>m.color.set(L.cloud[1]).lerp(new THREE.Color(L.cloud[0]),i/3).multiplyScalar(.9/L.exp));
   HD.rwMatOpacity=C===CITIES.manaus?.62:.32;if(HD.rwMat)HD.rwMat.opacity=HD.rwMatOpacity;
 };
@@ -1950,6 +1955,7 @@ function makeRio(){
   const SIGHTS=[[-22.9520,-43.1605,'Pão de Açúcar','between Urca and the Sugarloaf, under the bondinho cable'],[-22.9440,-43.1780,'Botafogo','the cove beneath Corcovado'],
     [-22.9519,-43.2105,'Corcovado','the Christ rises in his scaffolding'],[-22.9740,-43.2110,'Lagoa Rodrigo de Freitas','down the slopes to the lagoon'],
     [-22.9880,-43.2040,'Ipanema','out over the surf to Arpoador'],[-22.9760,-43.1850,'Copacabana','the princess of the sea']];
+  R.spots=()=>SIGHTS.map(([la,lo])=>P(la,lo));
   R.sights=Ss=>{const out=[],laps=Ss.demo?40:Math.ceil((Ss.dur*SPEED+600)/R.len)+1;
     for(const[la,lo,name,sub]of SIGHTS){const[x,z]=P(la,lo);let bi=0,bd=1e18;for(let i=0;i<NS;i++){const d=(RX[i]-x)**2+(RZ[i]-z)**2;if(d<bd){bd=d;bi=i;}}
       for(let k=0;k<laps;k++){const s=bi*STEP+k*R.len;if(s>Ss.d0+200)out.push({name,sub,s});}}
@@ -2081,6 +2087,7 @@ function makeCity(key,D){
   R.ground=terrainH;
   const nearestI=(x,z)=>{let bi=0,bd=1e18;for(let i=0;i<NS;i++){const d=(RX[i]-x)**2+(RZ[i]-z)**2;if(d<bd){bd=d;bi=i;}}return[bi,Math.sqrt(bd)];};
   R.mins=m=>{const lap=R.len/SPEED/60;return Math.max(1,Math.round(m/lap))*lap;};
+  R.spots=()=>D.lms.map(([fn,la,lo])=>P(la,lo)).concat(D.sights.map(([la,lo])=>P(la,lo)));
   R.sights=Ss=>{const out=[],laps=Ss.demo?40:Math.ceil((Ss.dur*SPEED+600)/R.len)+1;
     for(const[la,lo,name,sub]of D.sights){const[x,z]=P(la,lo),[bi]=nearestI(x,z);for(let k=0;k<laps;k++){const s=bi*STEP+k*R.len;if(s>Ss.d0+200)out.push({name,sub,s});}}
     return out.sort((a,b)=>a.s-b.s);};
@@ -2193,6 +2200,16 @@ const REAL=(()=>{
     // keep at most two built cities in memory
     const keys=Object.keys(R.cache);if(keys.length>2)for(const kk of keys.slice(0,keys.length-2))if(kk!==ck){R.cache[kk].traverse(o=>{if(o.isInstancedMesh)o.dispose();else if(o.geometry&&!o.isSprite&&!o.userData.shared)o.geometry.dispose();});delete R.cache[kk];}
     R.cur=R.cache[ck];scene.add(R.cur);};
+  // searchlights stand on solid ground beside the city's landmarks and sights, never on the water
+  R.anchors=()=>{const m=R.map;if(m._anch)return m._anch;const out=[];
+    for(const[x,z]of m.spots()){let best=null;
+      for(let rr=60;rr<=320&&!best;rr+=40)for(let k=0;k<12;k++){const a=k/12*Math.PI*2+rr,px=x+Math.cos(a)*rr,pz=z+Math.sin(a)*rr,g=m.ground(px,pz),g2=m.ground(px+12,pz+12);
+        if(g>1&&Math.abs(g-g2)<4){best={x:px,z:pz,y:g};break;}}
+      if(best&&!out.some(o=>Math.hypot(o.x-best.x,o.z-best.z)<250))out.push(best);}
+    // and along the shore of the loop, so there are always a few in view
+    for(let d=0;d<m.len;d+=700){const p=m.pathAt(d);for(const o of[200,-200,320,-320,450,-450]){const px=p.x+Math.cos(p.h)*o,pz=p.z+Math.sin(p.h)*o,g=m.ground(px,pz);
+      if(g>1&&Math.abs(g-m.ground(px+12,pz+12))<4){if(!out.some(q=>Math.hypot(q.x-px,q.z-pz)<500))out.push({x:px,z:pz,y:g});break;}}}
+    return m._anch=out;};
   R.pathAt=d=>R.map.pathAt(d);R.baseAt=d=>R.map.baseAt(d);R.ground=(x,z)=>R.map.ground(x,z);R.sights=Ss=>R.map.sights(Ss);
   return R;
 })();
@@ -2480,7 +2497,7 @@ function worldReset(){
   const C=CITIES[S.city];REAL.set(C.real?S.city:null,!!((S.def&&S.def.look)||{}).night);pathReset(S.seed);
   const LK=(S.def&&S.def.look)||{},sk=LK.sky||C.sky;paintSky(sk[0],sk[1]);scene.fog.color.set(LK.fog||C.fog);
   hemi.intensity=LK.light!=null?LK.light:.78;sun.color.set(LK.sun||0xfff0d0);sunDisc.material.color.set(LK.disc||0xfff6dc);puffsReset();corvo.visible=false;
-  NIGHT_ON=!!LK.night;RAIN_ON=!!LK.rain;skyMat.emissive.set(NIGHT_ON?0x1c2236:LK.storm?0x50565c:LK===DUSK?0x8a6a58:0x8a8068);stars.visible=NIGHT_ON;rain.visible=RAIN_ON;S.baseLight=HD.hemiBase||hemi.intensity;for(const bm of beams){bm.m.visible=false;bm.s=0;}ghostPlane.visible=false;
+  NIGHT_ON=!!LK.night;RAIN_ON=!!LK.rain;skyMat.emissive.set(NIGHT_ON?0x1c2236:LK.storm?0x50565c:LK===DUSK?0x8a6a58:0x8a8068);stars.visible=NIGHT_ON;rain.visible=RAIN_ON;S.baseLight=HD.hemiBase||hemi.intensity;for(const bm of beams){bm.m.visible=false;bm.s=0;bm.a=null;}ghostPlane.visible=false;
   const far=S.mode==='hill'?1700:(C.fogFar||1500);scene.fog.near=far*.18;scene.fog.far=far;scene.fog.density=1.25/far;
   ground.material=C.coast?waterMat:landMat;ground.material.color.set(C.ground);
   LMS=landmarkList();
@@ -2597,8 +2614,13 @@ const beams=[];for(let k=0;k<6;k++){const m=new THREE.Mesh(beamGeo,beamMat);m.vi
 function updateBeams(dist,now){
   const on=NIGHT_ON&&!S.demo&&S.def.look&&S.def.look.search;
   beams.forEach((b,k)=>{b.m.visible=!!on;if(!on)return;
-    if(b.s<dist-60||b.s>dist+1700){b.s=dist+(b.s===0?250+k*230:1100+Math.random()*400);b.off=(k%2?1:-1)*(80+Math.random()*260);}
-    const p=place(b.s,b.off);b.m.position.set(p.x,baseAtD(b.s),p.z);b.m.rotation.set(Math.cos(now/2300+b.ph)*.42,0,Math.sin(now/1900+b.ph)*.5);});
+    if(REAL.on){const A=REAL.anchors(),q=pathAt(dist+600);if(!b.a||b.chk<now){b.chk=now+1500;const sel=A.map(a=>[Math.hypot(a.x-q.x,a.z-q.z),a]).filter(v=>v[0]<2400).sort((u,v)=>u[0]-v[0]);b.a=sel[k]?sel[k][1]:null;}
+      if(k>2||!b.a){b.m.visible=false;return;}b.m.position.set(b.a.x,b.a.y,b.a.z);}
+    else{if(k>2){b.m.visible=false;return;}
+      if(b.s<dist-60||b.s>dist+1700){b.s=dist+(b.s===0?300+k*420:1200+Math.random()*400);b.off=0;
+        for(let t=0;t<8;t++){const o=(t%2?1:-1)*(120+Math.random()*300),pp=place(b.s,o),g=groundAt(pp.x,pp.z,b.s);if(g.land&&!g.beach){b.off=o;break;}}}
+      if(!b.off){b.m.visible=false;return;}const p=place(b.s,b.off);b.m.position.set(p.x,groundAt(p.x,p.z,b.s).e,p.z);}
+    b.m.rotation.set(Math.cos(now/2300+b.ph)*.42,0,Math.sin(now/1900+b.ph)*.5);});
 }
 const RAIN_N=900,rainOff=new Float32Array(RAIN_N*3),rainPos=new Float32Array(RAIN_N*6);
 for(let i=0;i<RAIN_N;i++){rainOff[i*3]=(Math.random()-.5)*140;rainOff[i*3+1]=-25+Math.random()*70;rainOff[i*3+2]=-130+Math.random()*145;}
