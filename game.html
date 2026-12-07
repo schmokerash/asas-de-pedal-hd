@@ -1783,6 +1783,47 @@ const TERS={
 };
 TERS.manaus.rw=75;TERS.paris.rw=24;TERS.london.rw=38;TERS.cairo.rw=45;
 for(const k in TERS)CITIES[k].ter=TERS[k];
+/* ---------- HD: 3D landmark models (models/*.glb), with the code-built landmarks as fallback ---------- */
+HD.lm={};HD.lmBox={};
+for(const n of['eiffel','liberty','towerbridge','bigben','pyramid','copacabana','teatro','belem','campanile']){
+  try{new THREE.GLTFLoader().load('models/'+n+'.glb',g=>{const s=g.scene;
+    s.traverse(o=>{if(o.isMesh){o.userData.shared=true;o.castShadow=o.receiveShadow=true;}});
+    HD.lmBox[n]=new THREE.Box3().setFromObject(s);HD.lm[n]=s;},undefined,()=>{});}catch(e){}
+}
+// place a model: centred on (x,z), sitting on the ground, scaled so its height is h (or by explicit factors)
+HD.lmPut=(n,x,z,ry,o={})=>{const b=HD.lmBox[n],sz=new THREE.Vector3();b.getSize(sz);
+  const s=o.h?o.h/sz.y:o.len?o.len/sz.x:1,sy=o.sy||s,sxz=o.sxz||s,m=HD.lm[n].clone(true);
+  m.scale.set(sxz,sy,sxz);m.rotation.y=ry;const lift=o.y!=null?o.y:curLift();
+  const cx=(b.min.x+b.max.x)/2*sxz,cz=(b.min.z+b.max.z)/2*sxz,c=Math.cos(ry),sn=Math.sin(ry);
+  m.position.set(x-(cx*c+cz*sn),lift-b.min.y*sy,z-(-cx*sn+cz*c));HD.xm.push(m);return m;};
+HD.facePath=(x,z)=>{const q=pathAt(LP.s||0);return Math.atan2(q.x-x,q.z-z);};
+{
+  const orig={...LM},use=n=>HD.lm[n]&&HD.xm;
+  LM.eiffel=function(b,p,sg){if(!use('eiffel'))return orig.eiffel.call(this,b,p,sg);HD.lmPut('eiffel',p.x,p.z,-p.h+Math.PI/4,{h:190});};
+  LM.liberty=function(b,p,sg){if(!use('liberty'))return orig.liberty.call(this,b,p,sg);pHill(b,p.x,p.z,45,8,'#6f8f4e');
+    const y=curLift();HD.lmPut('liberty',p.x,p.z,HD.facePath(p.x,p.z),{h:92,y:y+6});};
+  LM.towerbridge=function(b,p,sg){if(!use('towerbridge'))return orig.towerbridge.call(this,b,p,sg);HD.lmPut('towerbridge',p.x,p.z,-p.h,{len:230});};
+  LM.campanile=function(b,p,sg){if(!use('campanile'))return orig.campanile.call(this,b,p,sg);HD.lmPut('campanile',p.x,p.z,HD.facePath(p.x,p.z),{h:99});};
+  LM.belem=function(b,p,sg){if(!use('belem'))return orig.belem.call(this,b,p,sg);HD.lmPut('belem',p.x,p.z,HD.facePath(p.x,p.z),{h:56});};
+  LM.teatro=function(b,p,sg){if(!use('teatro'))return orig.teatro.call(this,b,p,sg);HD.lmPut('teatro',p.x,p.z,HD.facePath(p.x,p.z),{h:46});};
+  LM.copacabana=function(b,p,sg){if(!use('copacabana'))return orig.copacabana.call(this,b,p,sg);HD.lmPut('copacabana',p.x,p.z,HD.facePath(p.x,p.z),{h:34});};
+  LM.bigben=function(b,p,sg){if(!use('bigben'))return orig.bigben.call(this,b,p,sg);
+    HD.lmPut('bigben',p.x,p.z,HD.facePath(p.x,p.z),{h:112});
+    // the Palace of Westminster beside it stays built in code
+    const k=K(b,p,-p.h),c='#c9b48a',dk='#a8946a',sl='#4a5a5a',hx=sg*34;
+    k.a('box',c,hx,0,40,40,21,128);k.a('gable',sl,hx,21,40,40,7,128);
+    for(let z=-20;z<=100;z+=10)for(const ex of[-19.5,19.5])k.a('cone8',dk,hx+ex,21,z,1,7,1);
+    for(let z=-20;z<=100;z+=6)for(const ex of[-20.1,20.1])gothicWin(k,hx+ex,6,z,.6,8,Math.PI/2,'#3a3428');
+    k.a('box',c,hx,0,108,20,74,20);for(const sx of[-1,1])for(const sz of[-1,1])k.a('cyl8',c,hx+sx*9,0,108+sz*9,2,82,2),k.a('cone8',sl,hx+sx*9,82,108+sz*9,2.2,6,2.2);
+    k.a('cyl6','#e8e2d6',hx,74,108,.3,14,.3);k.a('box','#b0402a',hx+2.2,85,108,4,2.4,.15);};
+  LM.pyramids=function(b,p,sg){if(!use('pyramid'))return orig.pyramids.call(this,b,p,sg);
+    const ry=-p.h,y=curLift(),bx=HD.lmBox.pyramid,W=bx.max.x-bx.min.x,H=bx.max.y-bx.min.y;
+    const one=(x,z,w,h)=>HD.lmPut('pyramid',x,z,ry+.2,{sxz:w/W,sy:h/H,y});
+    one(p.x,p.z,150,96);let[x,z]=rot(p.x,p.z,ry,sg*40,-170);one(x,z,140,92);[x,z]=rot(p.x,p.z,ry,sg*20,-300);one(x,z,70,45);
+    for(let i=0;i<3;i++){[x,z]=rot(p.x,p.z,ry,sg*(110+i*30),-40);one(x,z,24,16);}
+    for(let i=0;i<8;i++){[x,z]=rot(p.x,p.z,ry,-sg*(90+(i%4)*22),20+(i>>2)*26);b.add('box','#c8ae7a',x,0,z,14,5,9,ry+.2);}};
+}
+
 CITIES.venice.ter.inner=CITIES.venice.coast.inner;
 /* =====================================================================
    CAMPAIGN & DIALOGUE
@@ -2093,7 +2134,7 @@ function buildChunk(i){
   if(LB){const lm=LB.build(lightMat);if(lm)m.add(lm);}LB=null;
   scene.add(m);return m;
 }
-function dropChunk(m){scene.remove(m);m.traverse(o=>{if(o.isInstancedMesh)o.dispose();else if(o.geometry&&!o.isSprite)o.geometry.dispose();});}
+function dropChunk(m){scene.remove(m);m.traverse(o=>{if(o.isInstancedMesh)o.dispose();else if(o.geometry&&!o.isSprite&&!o.userData.shared)o.geometry.dispose();});}
 // aerodromes: a grass strip (or a wooden pier over water) at the start and finish of every flight
 function buildStrip(b,d0,a,z,kind){
   const top=(S.deck?2:.3)+(kind==='end'?baseAtD(a):0),r=mulberry32((a|0)+7);
