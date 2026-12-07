@@ -22,6 +22,9 @@ for (const [font, css] of [['limelight', 'index.css'], ['special-elite', 'index.
   copyDir(`${dir}/files`, `www/fonts/${font}/files`);
 }
 
+// 3D models (the Libélula, later the landmarks)
+copyDir('models', 'www/models');
+
 let html = fs.readFileSync('game.html', 'utf8');
 const swap = (from, to) => {
   if (!html.includes(from)) throw new Error('game.html no longer contains: ' + from);
