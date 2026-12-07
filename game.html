@@ -1875,8 +1875,8 @@ HD.TX={};HD.TXM={};
   // each city's main ground and its shore
   HD.TBASE={saopaulo:'paving',venice:'paving',newyork:'paving',cairo:'desert',manaus:'forest'};
   HD.terrSet=()=>{const city=S&&S.city,U=HD.TU,set=(k,n)=>{if(HD.TX[n]){U['t'+k].value=HD.TX[n];U['m'+k].value.copy(HD.TXM[n]);}};
-    set('Base',HD.TBASE[city]||'grass');set('Forest','forest');set('Rock','rock');set('Sand',city==='cairo'?'desert':'beach');set('Earth','earth');};
-  for(const n of['grass','forest','rock','beach','desert','earth','paving']){
+    set('Base',HD.TBASE[city]||'grass');set('Forest',['paris','london','venice','newyork','lisboa'].includes(city)?'park':'forest');set('Rock','rock');set('Sand',city==='cairo'?'desert':'beach');set('Earth','earth');};
+  for(const n of['grass','forest','rock','beach','desert','earth','paving','park']){
     new THREE.TextureLoader().load('textures/'+n+'.jpg',t=>{
       t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.anisotropy=renderer.capabilities.getMaxAnisotropy();
       // the texture's average colour, so the city's own ground colours still lead and the texture adds the detail
@@ -1936,6 +1936,43 @@ HD.calcada=(m,d0)=>{const T=TER;if(!T||T.kind==='land'||!T.inner)return;
   if(!idx.length)return;
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
   const me=new THREE.Mesh(g,HD.calcadaMat);me.receiveShadow=true;me.material.side=THREE.DoubleSide;m.add(me);};
+/* ---------- HD: textured city buildings (facades on the walls, tiles/slate/zinc/tar on the roofs) ---------- */
+// layers of one texture array; a building's 'fac' value = facade layer + 16 × roof layer
+HD.FL={paris:0,london:1,venice:2,newyork:3,lisboa:4,colonial:5,terracotta:6,slate:7,zinc:8,flat:9};
+{
+  const NAMES=['fac_paris','fac_london','fac_venice','fac_newyork','fac_lisboa','fac_colonial','roof_terracotta','roof_slate','roof_zinc','roof_flat'],N=NAMES.length,SZ=512;
+  // metres covered by one tile of each texture (facades: 3 storeys, New York 4, colonial 2), and how much each building's own colour tints it
+  const SC=[11.4,10,10.5,14.4,10.5,8.5,4,4.5,6,12],TINT=[.18,.15,.2,.15,.15,.85,.15,.1,.1,.1];
+  const ph=new THREE.DataArrayTexture(new Uint8Array(4*N).fill(200),1,1,N);ph.needsUpdate=true;
+  HD.CU={tFac:{value:ph},uSc:{value:SC},uTint:{value:TINT}};
+  const data=new Uint8Array(SZ*SZ*4*N);let left=N;
+  const cv=document.createElement('canvas');cv.width=cv.height=SZ;const g=cv.getContext('2d',{willReadFrequently:true});
+  NAMES.forEach((n,i)=>{const im=new Image();im.onload=()=>{g.drawImage(im,0,0,SZ,SZ);data.set(g.getImageData(0,0,SZ,SZ).data,i*SZ*SZ*4);
+      if(--left===0){const t=new THREE.DataArrayTexture(data,SZ,SZ,N);t.format=THREE.RGBAFormat;t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;
+        t.minFilter=THREE.LinearMipmapLinearFilter;t.magFilter=THREE.LinearFilter;t.generateMipmaps=true;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());t.needsUpdate=true;HD.CU.tFac.value=t;}};
+    im.onerror=()=>{left--;};im.src='textures/'+n+'.jpg';});
+  HD.cityMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88,metalness:0});
+  HD.cityMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,HD.CU);
+    sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute float fac;varying float vFac;varying vec3 vCP;varying vec3 vCN;')
+      .replace('#include <begin_vertex>',`#include <begin_vertex>
+        vec4 cwp=vec4(position,1.);vec3 cwn=normal;
+        #ifdef USE_INSTANCING
+          cwp=instanceMatrix*cwp;cwn=mat3(instanceMatrix)*cwn;
+        #endif
+        vCP=(modelMatrix*cwp).xyz;vCN=normalize(mat3(modelMatrix)*cwn);vFac=fac;`);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nprecision highp sampler2DArray;uniform sampler2DArray tFac;uniform float uSc[10];uniform float uTint[10];varying float vFac;varying vec3 vCP;varying vec3 vCN;')
+      .replace('#include <color_fragment>',`
+        vec3 cn=normalize(vCN);float fk=floor(vFac+.5);int fl=int(mod(fk,16.)),rl=int(floor(fk/16.));
+        int L;vec2 cuv;
+        if(abs(cn.y)<.45){L=fl;vec2 hz=normalize(vec2(-cn.z,cn.x)+1e-5);cuv=vec2(dot(vCP.xz,hz),-vCP.y)/uSc[L];}
+        else{L=rl;cuv=vCP.xz/uSc[L];}
+        vec3 tcol=texture(tFac,vec3(cuv,float(L))).rgb;
+        vec3 vc=vColor.rgb/max(.12,dot(vColor.rgb,vec3(.3333)));
+        diffuseColor.rgb*=tcol*mix(vec3(1.),vc*.85,uTint[L]);`);};
+  HD.cityMat.customProgramCacheKey=()=>'hdcity1';
+  // tag a built mesh (or the blocks' box) with its facade/roof pair
+  HD.facTag=(geo,k)=>{geo.setAttribute('fac',new THREE.Float32BufferAttribute(new Float32Array(geo.attributes.position.count).fill(k),1));};
+}
 /* ---------- HD: real-map cities. Rio first: the true coastline, hills at their real heights, a real sightseeing loop ---------- */
 function makeRio(){
   const R={key:'rio',ready:false,group:null,len:0};
@@ -2158,6 +2195,7 @@ function makeCity(key,D){
     for(let it=0;it<2;it++){for(let z=0;z<DH;z++)for(let x=0;x<DW;x++){const k=z*DW+x;let v=DD[k];if(x)v=Math.min(v,DD[k-1]+DC);if(z)v=Math.min(v,DD[k-DW]+DC);if(x&&z)v=Math.min(v,DD[k-DW-1]+DC*1.414);if(z&&x<DW-1)v=Math.min(v,DD[k-DW+1]+DC*1.414);DD[k]=v;}
       for(let z=DH-1;z>=0;z--)for(let x=DW-1;x>=0;x--){const k=z*DW+x;let v=DD[k];if(x<DW-1)v=Math.min(v,DD[k+1]+DC);if(z<DH-1)v=Math.min(v,DD[k+DW]+DC);if(x<DW-1&&z<DH-1)v=Math.min(v,DD[k+DW+1]+DC*1.414);if(z<DH-1&&x)v=Math.min(v,DD[k+DW-1]+DC*1.414);DD[k]=v;}}
     const rdist=(x,z)=>DD[clamp(Math.round((z-Z0)/DC),0,DH-1)*DW+clamp(Math.round((x-X0)/DC),0,DW-1)];
+    const BS={},B=(f,r)=>{const k=f+16*r;if(!BS[k]){const g=new GB();g.lift=true;g.inst=b.inst;BS[k]=g;}return BS[k];};
     const RS=[];for(let i=0;i<NS;i+=3)RS.push([RX[i],RZ[i]]);
     const nearRoute=(x,z,r)=>{for(const[a,c]of RS)if(Math.abs(a-x)<r&&Math.abs(c-z)<r&&Math.hypot(a-x,c-z)<r)return true;return false;};
     const MAXB=q?3400:1600,CAND=[];
@@ -2170,11 +2208,11 @@ function makeCity(key,D){
       if(rd<90&&nearRoute(x,z,42))continue;
       if(LMXZ.some(([a,c,r])=>Math.hypot(a-x,c-z)<r))continue;
       if(STY.zone&&!STY.zone(x,z,P))continue;
-      LP.x=x;LP.z=z;LP.fresh=true;STY.put(b,x,z,rnd,P);nb++;}
+      LP.x=x;LP.z=z;LP.fresh=true;STY.put(B,x,z,rnd,P);nb++;}
     // beyond the detailed streets, a cheap carpet of blocks out to the horizon
     {const FAR=[],MAXF=q?16000:7000;for(;ci<CAND.length&&FAR.length<MAXF;ci++){const[rd,x,z]=CAND[ci];if(rd<90&&nearRoute(x,z,42))continue;if(LMXZ.some(([a,c,r])=>Math.hypot(a-x,c-z)<r))continue;FAR.push([x,z]);}
-      if(FAR.length){const bg=new THREE.BoxGeometry(1,1,1);bg.translate(0,.5,0);const fm=new THREE.MeshStandardMaterial({roughness:.9,metalness:0});if(NIGHT_ON){fm.emissiveMap=REAL.winTex();fm.emissive.set('#ffc878');fm.emissiveIntensity=.5;}
-        const im=new THREE.InstancedMesh(bg,fm,FAR.length),M=new THREE.Matrix4(),Qt=new THREE.Quaternion(),E=new THREE.Euler(),V=new THREE.Vector3(),Sc=new THREE.Vector3(),cc=new THREE.Color(),F=STY.far;
+      if(FAR.length){const bg=new THREE.BoxGeometry(1,1,1);bg.translate(0,.5,0);const fm=HD.cityMat.clone();fm.onBeforeCompile=HD.cityMat.onBeforeCompile;fm.customProgramCacheKey=()=>'hdcity1'+(NIGHT_ON?'n':'');fm.vertexColors=false;if(NIGHT_ON){fm.emissiveMap=REAL.winTex();fm.emissive.set('#ffc878');fm.emissiveIntensity=.5;}
+        const FA=new Float32Array(FAR.length);FAR.forEach(([x,z],i)=>FA[i]=STY.fac(x,z,P));bg.setAttribute('fac',new THREE.InstancedBufferAttribute(FA,1));const im=new THREE.InstancedMesh(bg,fm,FAR.length),M=new THREE.Matrix4(),Qt=new THREE.Quaternion(),E=new THREE.Euler(),V=new THREE.Vector3(),Sc=new THREE.Vector3(),cc=new THREE.Color(),F=STY.far;
         FAR.forEach(([x,z],i)=>{const man=key==='newyork'&&REAL.inManhattan(x,z,P),h=man?25+Math.pow(rnd(),1.5)*140:F[0]+rnd()*(F[1]-F[0]),w=STY.grid*(.55+rnd()*.3);
           E.set(0,key==='newyork'?-.506:REAL.street(x,z)+(rnd()-.5)*.3,0);Qt.setFromEuler(E);M.compose(V.set(x,terrainH(x,z)-1,z),Qt,Sc.set(w,h,w*(.8+rnd()*.4)));im.setMatrixAt(i,M);
           cc.set(pick(rnd,F[2])).offsetHSL(0,0,(rnd()-.5)*.08);im.setColorAt(i,cc);});
@@ -2187,6 +2225,7 @@ function makeCity(key,D){
       if(landS(x,z)>-14||Math.abs(o)<25)continue;LP.x=x;LP.z=z;LP.fresh=true;b.lift=false;
       if(STY.river)pRiverboat(b,x,z,-RH[i]+(rnd()<.5?0:Math.PI));else pBoat(b,x,z,-RH[i]+rnd()*3,rnd);b.lift=true;n++;}
     const m=b.build(chunkMat);if(m){m.castShadow=m.receiveShadow=true;G.add(m);}instBuild(b,G);
+    for(const k in BS){const cm=BS[k].build(HD.cityMat);if(!cm)continue;HD.facTag(cm.geometry,+k);cm.castShadow=cm.receiveShadow=true;G.add(cm);}
     if(LB){const lm=LB.build(lightMat);if(lm)G.add(lm);}LB=prevLB;
     for(const o of HD.xm)G.add(o);HD.xm=null;
     // clouds
@@ -2198,22 +2237,24 @@ function makeCity(key,D){
 }
 const REAL=(()=>{
   const R={on:false,map:null,maps:{},cache:{}};
+  // each style picks a builder per facade/roof pair: B(facade,roof)
+  const F=HD.FL;
   R.STYLE={
-    paris:{far:[12,22,['#d8ccb2','#cfc2a6','#e0d6c0','#8a96a4']],land:'#b9ae98',quay:'#cfc4ac',grid:25,dens:.86,setback:16,river:true,tree:'#5d7a3e',
-      put(b,x,z,r){const ry=REAL.street(x,z)+(r()-.5)*.08;pHaus(b,x,z,ry,19+r()*6,17+r()*7,17+r()*6,pick(r,['#e8dcc4','#efe4cc','#ddd0b6','#e4d8bc']));}},
-    london:{far:[10,22,['#8a5040','#9a6a50','#7a4232','#b8b0a0']],land:'#8f8a7c',quay:'#a8a090',grid:22,dens:.9,setback:14,river:true,tree:'#3f6a34',
-      put(b,x,z,r){const ry=REAL.street(x+400,z)+(r()-.5)*.06;
-        if(r()<.72){const w=22+r()*10,h=10+r()*5,d=10+r()*3,c=pick(r,['#8a4a3a','#7a4232','#94523e','#a0604a','#c8b89a']);pBlock(b,x,0,z,ry,w,h,d,c);b.add('pyr',pick(r,['#4a4a50','#5a5048']),x,h+1.1,z,w,2.2,d,ry);}
-        else pBlock(b,x,0,z,ry,16+r()*10,18+r()*16,14+r()*8,pick(r,['#c8c0b0','#b8b0a0','#d4ccb8']));}},
-    venice:{far:[8,16,['#c9805a','#d9a070','#b86a50','#e0c8a8']],land:'#a89a86',quay:'#c8bca6',grid:19,dens:.88,setback:6,river:true,tree:'#3f5f34',
-      put(b,x,z,r){const ry=r()*Math.PI,w=9+r()*6,h=8+r()*9;pBlock(b,x,0,z,ry,w,h,w*(.8+r()*.4),pick(r,['#d9a070','#c9705a','#e8c890','#e0b0a0','#f0e0c8','#b86a50']),(r()-.5)*.05);b.add('pyr','#b05a3a',x,h+.8,z,w,1.6,w,ry);}},
-    newyork:{far:[10,26,['#8a5040','#a89a86','#9a8e7e','#c9bfae']],land:'#8a857a',quay:'#9a9282',grid:34,dens:.85,setback:16,tree:'#4f7a35',
-      put(b,x,z,r,P){const ry=-.506,man=REAL.inManhattan(x,z,P);
-        if(man){const[lx,lz]=[x,z],la=REAL.LAT0NY-lz/110600,tall=la<40.715||(la>40.745&&la<40.765),h=tall?40+Math.pow(r(),1.4)*170:18+r()*30,w=16+r()*14,
+    paris:{far:[12,22,['#d8ccb2','#cfc2a6','#e0d6c0','#c8bca4']],fac:()=>F.paris+16*F.zinc,land:'#b9ae98',quay:'#cfc4ac',grid:25,dens:.86,setback:16,river:true,tree:'#5d7a3e',
+      put(B,x,z,r){const ry=REAL.street(x,z)+(r()-.5)*.08;pHaus(B(F.paris,F.zinc),x,z,ry,19+r()*6,17+r()*7,17+r()*6,pick(r,['#e8dcc4','#efe4cc','#ddd0b6','#e4d8bc']));}},
+    london:{far:[10,22,['#8a5040','#9a6a50','#7a4232','#a06048']],fac:()=>F.london+16*F.slate,land:'#8f8a7c',quay:'#a8a090',grid:22,dens:.9,setback:14,river:true,tree:'#3f6a34',
+      put(B,x,z,r){const ry=REAL.street(x+400,z)+(r()-.5)*.06;
+        if(r()<.72){const b=B(F.london,F.slate),w=22+r()*10,h=10+r()*5,d=10+r()*3,c=pick(r,['#8a4a3a','#7a4232','#94523e','#a0604a','#9a5a44']);pBlock(b,x,0,z,ry,w,h,d,c);b.add('pyr',pick(r,['#4a4a50','#5a5048']),x,h+1.1,z,w,2.2,d,ry);}
+        else pBlock(B(F.paris,F.flat),x,0,z,ry,16+r()*10,18+r()*16,14+r()*8,pick(r,['#c8c0b0','#b8b0a0','#d4ccb8']));}},
+    venice:{far:[8,16,['#c9805a','#d9a070','#b86a50','#e0b890']],fac:()=>F.venice+16*F.terracotta,land:'#a89a86',quay:'#c8bca6',grid:19,dens:.88,setback:6,river:true,tree:'#3f5f34',
+      put(B,x,z,r){const b=B(F.venice,F.terracotta),ry=r()*Math.PI,w=9+r()*6,h=8+r()*9;pBlock(b,x,0,z,ry,w,h,w*(.8+r()*.4),pick(r,['#d9a070','#c9705a','#e8c890','#e0b0a0','#f0e0c8','#b86a50']),(r()-.5)*.05);b.add('pyr','#b05a3a',x,h+.8,z,w,1.6,w,ry);}},
+    newyork:{far:[10,26,['#8a5040','#a89a86','#9a8e7e','#c9bfae']],fac:(x,z,P)=>REAL.inManhattan(x,z,P)?F.newyork+16*F.flat:F.london+16*F.slate,land:'#8a857a',quay:'#9a9282',grid:34,dens:.85,setback:16,tree:'#4f7a35',
+      put(B,x,z,r,P){const ry=-.506,man=REAL.inManhattan(x,z,P);
+        if(man){const b=B(F.newyork,F.flat),la=REAL.LAT0NY-z/110600,tall=la<40.715||(la>40.745&&la<40.765),h=tall?40+Math.pow(r(),1.4)*170:18+r()*30,w=16+r()*14,
           col=pick(r,['#c9bfae','#b5a892','#d8cbb0','#9a8e7e','#c4a890']);if(h>70&&r()<.55)pDeco(b,x,z,ry,w,h,col);else pBlock(b,x,0,z,ry,w,h,w*(.8+r()*.4),col,(r()-.5)*.05);}
-        else pHouse(b,x,z,ry,pick(r,['#8a4a3a','#94523e','#a89a86']),'#4a4a50',9+r()*5,12,8+r()*5);}},
-    lisboa:{far:[8,15,['#f0ece0','#e8d8b0','#d89070','#f2e6cc']],land:'#b8a888',quay:'#d2c6ac',grid:15,dens:.9,setback:12,tree:'#5a7a3a',
-      put(b,x,z,r){pHouse(b,x,z,REAL.street(x,z+300)+(r()-.5)*.3,pick(r,['#f3efe4','#f2d68a','#e8b0a0','#a8c8d8','#f0e2c4']),'#a8553a',10+r()*4,9+r()*3,8+r()*6);}}
+        else pHouse(B(F.london,F.slate),x,z,ry,pick(r,['#8a4a3a','#94523e','#7a4a3a']),'#4a4a50',9+r()*5,12,8+r()*5);}},
+    lisboa:{far:[8,15,['#f0ece0','#e8d8b0','#d89070','#f2e6cc']],fac:(x,z)=>((x*7.3+z*3.1)&1?F.lisboa:F.colonial)+16*F.terracotta,land:'#b8a888',quay:'#d2c6ac',grid:15,dens:.9,setback:12,tree:'#5a7a3a',
+      put(B,x,z,r){pHouse(B(r()<.45?F.lisboa:F.colonial,F.terracotta),x,z,REAL.street(x,z+300)+(r()-.5)*.3,pick(r,['#f3efe4','#f2d68a','#e8b0a0','#a8c8d8','#f0e2c4']),'#a8553a',10+r()*4,9+r()*3,8+r()*6);}}
   };
   // Manhattan, roughly, for its grid of towers
   const MAN=[[40.700,-74.018],[40.710,-74.016],[40.740,-74.011],[40.770,-73.996],[40.802,-73.972],[40.802,-73.930],[40.776,-73.941],[40.752,-73.966],[40.733,-73.972],[40.712,-73.977],[40.706,-74.000]];
