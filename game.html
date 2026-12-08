@@ -1912,11 +1912,20 @@ LM.pyr=function(b,p,base){const h=base*.64,y=curLift();
   LM.lacerda=put('lacerda','lacerda',{h:72});
   LM.rialto=function(b,p,sg){if(!use('rialto'))return orig.rialto.call(this,b,p,sg);HD.lmPut('rialto',p.x,p.z,RY(p.h+Math.PI/2),{len:Math.max(48,(sg||0)+22),y:0});};
   // the East River bridges: each spans the river bank to bank across the flight line, towers at their real height, piers sunk below the water
-  const bridgeLM=(n,H,W)=>function(b,p,sg){if(!HD.lm[n]||!REAL.on)return;const bx=HD.lmBox[n];HD.lmPut(n,p.x,p.z,RY(p.h+Math.PI/2),{len:Math.max(380,(sg||0)+170),sy:H/(bx.max.y-bx.min.y),sz:W/(bx.max.z-bx.min.z),y:-8});};
-  LM.manhattanbr=bridgeLM('manhattanbr',108,40);LM.williamsburg=bridgeLM('williamsburg',108,36);LM.queensboro=bridgeLM('queensboro',110,36);
+  // true proportions (no stretching); where the river is wider than the model, stone approach viaducts on piers carry the deck to the banks
+  const bridgeLM=(n,H,W,DK)=>function(b,p,sg){if(!HD.lm[n]||!REAL.on)return;const bx=HD.lmBox[n],s=H/(bx.max.y-bx.min.y),L=(bx.max.x-bx.min.x)*s,dy=DK*H-8;
+    HD.lmPut(n,p.x,p.z,RY(p.h+Math.PI/2),{sxz:s,sy:s,sz:W/(bx.max.z-bx.min.z),y:-8});
+    const ux=Math.cos(p.h),uz=Math.sin(p.h),lf=b.lift;b.lift=false;
+    for(const sd of[-1,1]){const t0=L/2-3;let t1=-1;for(let t=t0;t<t0+450;t+=5)if(REAL.ground(p.x+ux*t*sd,p.z+uz*t*sd)>.8){t1=t;break;}
+      if(t1<0||t1<=t0+4)continue;const te=t1+45,dx=ux*sd,dz=uz*sd,ry=Math.atan2(-dz,dx),mx=p.x+dx*(t0+te)/2,mz=p.z+dz*(t0+te)/2;
+      b.add('box','#6e6a62',mx,dy-3.2,mz,te-t0,3.2,W*.82,ry);for(const o of[-1,1])b.add('box','#57544e',mx-dz*o*W*.39,dy,mz+dx*o*W*.39,te-t0,1.3,.7,ry);
+      for(let t=t0+38;t<te;t+=42){const qx=p.x+dx*t,qz=p.z+dz*t,g=Math.max(-6,REAL.ground(qx,qz)-1);b.add('box','#8a8478',qx,g,qz,7,dy-3.2-g,W*.9,ry);}
+      const ex=p.x+dx*te,ez=p.z+dz*te,g=Math.max(0,REAL.ground(ex,ez)-1);b.add('box','#7d776c',ex,g,ez,14,dy-g,W*.95,ry);}
+    b.lift=lf;};
+  LM.manhattanbr=bridgeLM('manhattanbr',108,40,.31);LM.williamsburg=bridgeLM('williamsburg',108,36,.32);LM.queensboro=bridgeLM('queensboro',110,36,.37);
   LM.ellis=function(b,p){if(!HD.lm.ellis)return;HD.lmPut('ellis',p.x,p.z,HD.facePath(p.x,p.z),{len:115});};
   LM.clinton=function(b,p){if(!HD.lm.clinton)return;HD.lmPut('clinton',p.x,p.z,HD.facePath(p.x,p.z),{len:64});};
-  LM.brooklyn=function(b,p,sg){if(!use('brooklyn'))return orig.brooklyn.call(this,b,p,sg);if(REAL.on){bridgeLM('brooklyn',100,26).call(this,b,p,sg);}else HD.lmPut('brooklyn',p.x,p.z,RY(p.h),{h:84,y:0});};
+  LM.brooklyn=function(b,p,sg){if(!use('brooklyn'))return orig.brooklyn.call(this,b,p,sg);if(REAL.on){bridgeLM('brooklyn',100,26,.41).call(this,b,p,sg);}else HD.lmPut('brooklyn',p.x,p.z,RY(p.h),{h:84,y:0});};
 }
 // third batch: bearings where the real orientation matters, otherwise turned to face the flight line
 {
