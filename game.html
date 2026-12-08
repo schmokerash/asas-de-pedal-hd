@@ -865,7 +865,7 @@ document.addEventListener('visibilitychange',()=>{const r=Mus.rec;if(!r)return;i
 // extra recordings: more tunes per city (music/<city>2.mp3, <city>3.mp3) and a few that can play anywhere (music/generic1-4.mp3)
 const MUSX={};MUSX.CITY_EXTRA={london:['london2','london3']};
 MUSX.GENERIC=[];
-MUSX.TITLES={london2:'London Track 2',london3:'London Track 3'};
+MUSX.TITLES={london2:'Fog on the Embankment',london3:'Piccadilly Lights'};
 for(const k of[...Object.values(MUSX.CITY_EXTRA).flat(),...MUSX.GENERIC])REC[k]=1;
 {const st=startTune;startTune=function(name){if(!SONGS[name]&&MUSX.TITLES[name]){recStop(true);Mus.song={title:MUSX.TITLES[name],bs:16};Mus.plan=null;Mus.nowPlaying=MUSX.TITLES[name];recStart(name);return;}st(name);};}
 /* ---------------- Wake lock / fullscreen ---------------- */
