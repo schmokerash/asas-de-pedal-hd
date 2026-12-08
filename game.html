@@ -1920,11 +1920,12 @@ LM.pyr=function(b,p,base){const h=base*.64,y=curLift();
 // the aviator: the modelled bust replaces the code pilot (hat, head, shirt) in the hero's plane and the ghost; his scarf stays and keeps rippling
 HD.fitPilot=root=>{const ud=root.userData;if(!ud||ud.bust||!HD.lm.pilot||!ud.pil)return;const P=ud.P;if(P.body===0x1c1a1a)return; // O Corvo gets his own bust
   const ghost=P.body===0xc8ccd0,bx=HD.lmBox.pilot,sz=new THREE.Vector3(),c=new THREE.Vector3();bx.getSize(sz);bx.getCenter(c);
-  const H=1.75,s=H/sz.y,m=HD.lm.pilot.clone(true);m.scale.setScalar(s);m.rotation.y=Math.PI;m.position.set(c.x*s,.2-bx.min.y*s,.25+c.z*s);
+  // to the Libélula's scale (wingspan ~10 units ≈ 9 m): a bust of ~0.8 m, head and shoulders above the coaming, behind the upper wing
+  const H=.95,s=H/sz.y,m=HD.lm.pilot.clone(true);m.scale.setScalar(s);m.rotation.y=Math.PI;m.position.set(c.x*s,.58-bx.min.y*s,1.29+bx.min.z*s);
   m.traverse(o=>{if(!o.isMesh)return;o.castShadow=!ghost;if(ghost){o.material=o.material.clone();o.material.transparent=true;o.material.opacity=.36;o.material.depthWrite=false;}});
   for(const k of ud.pil.children)if(k!==ud.chain[0])k.visible=false;
   // the tail of his white silk scarf, streaming from the back of the collar
-  ud.chain[0].position.set(.08,1.42,.42);for(const g of ud.chain)for(const q of g.children)if(q.isMesh&&q.material){q.material=q.material.clone();q.material.color.set(0xf0ece2);}
+  ud.chain[0].position.set(.05,1.37,1.42);ud.chain[0].scale.setScalar(.5);for(const g of ud.chain)for(const q of g.children)if(q.isMesh&&q.material){q.material=q.material.clone();q.material.color.set(0xf0ece2);}
   ud.pil.add(m);ud.bust=m;};
 setInterval(()=>{if(HD.lm&&HD.lm.pilot)for(const r of HD.planes)HD.fitPilot(r);},700);
 /* ---------- HD: textured ground (textures/*.jpg) blended by slope, forest, shore and fields ---------- */
