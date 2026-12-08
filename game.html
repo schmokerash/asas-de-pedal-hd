@@ -1854,7 +1854,7 @@ TERS.manaus.rw=75;TERS.paris.rw=24;TERS.london.rw=38;TERS.cairo.rw=45;
 for(const k in TERS)CITIES[k].ter=TERS[k];
 /* ---------- HD: 3D landmark models (models/*.glb), with the code-built landmarks as fallback ---------- */
 HD.lm={};HD.lmBox={};
-for(const n of['eiffel','liberty','towerbridge','bigben','pyramid','copacabana','teatro','belem','campanile','cristo','sphinx','notredame','brooklyn','rialto','lacerda','martinelli','stpauls','palace','sacrecoeur','woolworth','sfrancisco','luz','fort','citadel','farol','castelo','basilica','haussmann','mosque','church','arc','lisbon_house','cairo_house','vaporetto_m','gondola_m','pilot','corvo_bust','crowd','parliament','ellis','clinton','manhattanbr','williamsburg','queensboro']){
+for(const n of['eiffel','liberty','towerbridge','bigben','pyramid','copacabana','teatro','belem','campanile','cristo','sphinx','notredame','brooklyn','rialto','lacerda','martinelli','stpauls','palace','sacrecoeur','woolworth','sfrancisco','luz','fort','citadel','farol','castelo','basilica','haussmann','mosque','church','arc','lisbon_house','cairo_house','vaporetto_m','gondola_m','pilot','corvo_bust','crowd','parliament','ellis','clinton','manhattanbr','williamsburg','brooklyn2','queensboro']){
   try{new THREE.GLTFLoader().load('models/'+n+'.glb',g=>{const s=g.scene;
     s.traverse(o=>{if(o.isMesh){o.userData.shared=true;o.castShadow=o.receiveShadow=true;}});
     HD.lmBox[n]=new THREE.Box3().setFromObject(s);HD.lm[n]=s;},undefined,()=>{});}catch(e){}
@@ -1916,7 +1916,7 @@ LM.pyr=function(b,p,base){const h=base*.64,y=curLift();
   LM.manhattanbr=bridgeLM('manhattanbr',108,40);LM.williamsburg=bridgeLM('williamsburg',108,36);LM.queensboro=bridgeLM('queensboro',110,36);
   LM.ellis=function(b,p){if(!HD.lm.ellis)return;HD.lmPut('ellis',p.x,p.z,HD.facePath(p.x,p.z),{len:115});};
   LM.clinton=function(b,p){if(!HD.lm.clinton)return;HD.lmPut('clinton',p.x,p.z,HD.facePath(p.x,p.z),{len:64});};
-  LM.brooklyn=function(b,p,sg){if(!use('brooklyn'))return orig.brooklyn.call(this,b,p,sg);if(REAL.on){const bx=HD.lmBox.brooklyn;HD.lmPut('brooklyn',p.x,p.z,RY(p.h+Math.PI/2),{len:Math.max(520,(sg||0)+170),sy:96/(bx.max.y-bx.min.y),y:-8});}else HD.lmPut('brooklyn',p.x,p.z,RY(p.h),{h:84,y:0});};
+  LM.brooklyn=function(b,p,sg){if(!use('brooklyn'))return orig.brooklyn.call(this,b,p,sg);if(REAL.on){bridgeLM('brooklyn',100,26).call(this,b,p,sg);}else HD.lmPut('brooklyn',p.x,p.z,RY(p.h),{h:84,y:0});};
 }
 // third batch: bearings where the real orientation matters, otherwise turned to face the flight line
 {
@@ -2422,7 +2422,7 @@ function makeCity(key,D){
       for(const[a,b]of[[0,0],[14,0],[-14,0],[0,14],[0,-14]])g=Math.max(g,terrainH(p.x+nx/tl*a+t.x*b,p.z+nzz/tl*a+t.z*b));
       RB[i]=Math.max(p.y,g>0?g+6:0);}
     // bridges over the flight line: fly clear above them (lowest altitude + 6 m over the top)
-    const BR={towerbridge:[65,200],rialto:[40,90],brooklyn:[40,650],manhattanbr:[60,600],williamsburg:[60,650],queensboro:[72,500]};
+    const BR={towerbridge:[65,200],rialto:[40,90],brooklyn:[52,650],manhattanbr:[60,600],williamsburg:[60,650],queensboro:[72,500]};
     for(const[fn,la,lo,hd]of D.lms){const o=BR[fn];if(!o)continue;let[ox,oz]=P(la,lo);
       if(hd==='river'){let bd=1e18,bi=0;for(let i=0;i<NS;i++){const e=(RX[i]-ox)**2+(RZ[i]-oz)**2;if(e<bd){bd=e;bi=i;}}ox=RX[bi];oz=RZ[bi];}
       for(let i=0;i<NS;i++)if(Math.hypot(RX[i]-ox,RZ[i]-oz)<o[1])RB[i]=Math.max(RB[i],o[0]+6-9);}
