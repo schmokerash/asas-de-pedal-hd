@@ -826,7 +826,7 @@ function musUpdate(){
 }
 
 /* ---------- HD: recorded tracks (play the real recording when there is one, otherwise the built-in band) ---------- */
-const REC={valsa:1,charleston:1,foxtrot:1,rag:1,caravana:1,tango:1,galope:1,habanera:1,choro:1,maxixe:1,samba:1,frevo:1};
+const REC={valsa:1,charleston:1,foxtrot:1,rag:1,caravana:1,tango:1,galope:1,habanera:1,choro:1,maxixe:1,samba:1,frevo:1,marcha:1,musichall:1,corridinho:1,musette:1,tarantella:1};
 Mus.recGain=.5;
 // recordings skip the band's room reverb and tone filter (they're already mixed), but follow the same music volume
 function recBus(){if(!Mus.recBus){const C=Snd.ctx;Mus.recBus=C.createGain();Mus.recBus.gain.value=Mus.vol;Mus.recBus.connect(C.destination);}return Mus.recBus;}
