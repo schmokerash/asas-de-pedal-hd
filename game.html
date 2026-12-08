@@ -863,11 +863,22 @@ musTick=function(){
 // the app may be backgrounded: keep the recording in step with the music switch
 document.addEventListener('visibilitychange',()=>{const r=Mus.rec;if(!r)return;if(document.hidden)r.el.pause();else if(ST().music)r.el.play().catch(()=>{});});
 // extra recordings: more tunes per city (music/<city>2.mp3, <city>3.mp3) and a few that can play anywhere (music/generic1-4.mp3)
-const MUSX={};MUSX.CITY_EXTRA={london:['london2','london3'],venice:['venice2','venice3'],paris:['paris2','paris3']};
+const MUSX={};MUSX.CITY_EXTRA={london:['london2','london3'],venice:['venice2','venice3'],paris:['paris2','paris3'],newyork:['newyork2','newyork3'],lisboa:['lisboa2','lisboa3']};
 MUSX.GENERIC=[];
-MUSX.TITLES={london2:'Fog on the Embankment',london3:'Piccadilly Lights',venice2:'Lanterne sulla Laguna',venice3:'Serenata di San Marco',paris2:'Un Soir à Pigalle',paris3:'Valse des Quais'};
+MUSX.TITLES={london2:'Fog on the Embankment',london3:'Piccadilly Lights',venice2:'Lanterne sulla Laguna',venice3:'Serenata di San Marco',paris2:'Un Soir à Pigalle',paris3:'Valse des Quais',newyork2:'Speakeasy on Second Avenue',newyork3:'Skyline Stomp',lisboa2:'Fado da Alfama',lisboa3:'Elétrico 28'};
 for(const k of[...Object.values(MUSX.CITY_EXTRA).flat(),...MUSX.GENERIC])REC[k]=1;
 {const st=startTune;startTune=function(name){if(!SONGS[name]&&MUSX.TITLES[name]){recStop(true);Mus.song={title:MUSX.TITLES[name],bs:16};Mus.plan=null;Mus.nowPlaying=MUSX.TITLES[name];recStart(name);return;}st(name);};}
+
+// now playing: the tune's name slides in under the top panel for a few seconds whenever a new one starts
+{const el=document.createElement('div');el.id='nowPlaying';
+  el.style.cssText="position:fixed;left:2.2%;top:calc(17.5vh + 6px);z-index:40;pointer-events:none;padding:.35em .9em .3em;border:1px solid #b8913f;border-radius:3px;"+
+    "background:linear-gradient(#2a1a0e,#1a1008);color:#f2deb0;font-family:'Josefin Sans',sans-serif;font-weight:600;font-size:clamp(12px,2.1vh,22px);letter-spacing:.04em;"+
+    "box-shadow:0 2px 8px rgba(0,0,0,.45);opacity:0;transform:translateX(-12px);transition:opacity .6s,transform .6s;white-space:nowrap";
+  document.body.appendChild(el);let last=null,t=null;
+  setInterval(()=>{const n=Mus.nowPlaying;if(!n||n===last)return;last=n;if(!ST().music)return;el.textContent='\u266A  '+n;el.style.opacity='1';el.style.transform='translateX(0)';
+    clearTimeout(t);t=setTimeout(()=>{el.style.opacity='0';el.style.transform='translateX(-12px)';},5500);},400);}
+// a recording has no note plan: never let the band's step player run without one
+{const mps=musPlayStep;musPlayStep=function(t){if(!Mus.plan||!Mus.song||!Mus.song.bs)return;return mps(t);};}
 /* ---------------- Wake lock / fullscreen ---------------- */
 let wakeLock=null;
 async function wake(on){try{
