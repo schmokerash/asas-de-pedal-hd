@@ -1860,7 +1860,7 @@ HD.facePath=(x,z)=>{const q=pathAt(LP.s||0);return Math.atan2(q.x-x,q.z-z);};
   LM.eiffel=function(b,p,sg){if(!use('eiffel'))return orig.eiffel.call(this,b,p,sg);HD.lmPut('eiffel',p.x,p.z,-p.h+Math.PI/4,{h:HD.rh('eiffel',190)});};
   LM.liberty=function(b,p,sg){if(!use('liberty'))return orig.liberty.call(this,b,p,sg);pHill(b,p.x,p.z,45,8,'#6f8f4e');
     const y=curLift();HD.lmPut('liberty',p.x,p.z,HD.facePath(p.x,p.z),{h:HD.rh('liberty',92),y:y+6});};
-  LM.towerbridge=function(b,p,sg){if(!use('towerbridge'))return orig.towerbridge.call(this,b,p,sg);HD.lmPut('towerbridge',p.x,p.z,-p.h,{len:HD.rh('towerbridge',230)});};
+  LM.towerbridge=function(b,p,sg){if(!use('towerbridge'))return orig.towerbridge.call(this,b,p,sg);const bx=HD.lmBox.towerbridge,W=Math.max(bx.max.x-bx.min.x,bx.max.z-bx.min.z),L=HD.rh('towerbridge',230);HD.lmPut('towerbridge',p.x,p.z,-p.h,REAL.on?{sxz:244/W,sy:65/(bx.max.y-bx.min.y)}:{len:L});};
   LM.campanile=function(b,p,sg){if(!use('campanile'))return orig.campanile.call(this,b,p,sg);HD.lmPut('campanile',p.x,p.z,HD.facePath(p.x,p.z),{h:HD.rh('campanile',99)});};
   LM.belem=function(b,p,sg){if(!use('belem'))return orig.belem.call(this,b,p,sg);HD.lmPut('belem',p.x,p.z,HD.facePath(p.x,p.z),{h:HD.rh('belem',56)});};
   LM.teatro=function(b,p,sg){if(!use('teatro'))return orig.teatro.call(this,b,p,sg);HD.lmPut('teatro',p.x,p.z,HD.facePath(p.x,p.z),{h:46});};
@@ -2393,6 +2393,11 @@ function makeCity(key,D){
       const nx=-t.z,nzz=t.x,tl=Math.hypot(nx,nzz)||1;let g=-1e9;
       for(const[a,b]of[[0,0],[14,0],[-14,0],[0,14],[0,-14]])g=Math.max(g,terrainH(p.x+nx/tl*a+t.x*b,p.z+nzz/tl*a+t.z*b));
       RB[i]=Math.max(p.y,g>0?g+6:0);}
+    // bridges over the flight line: fly clear above them (lowest altitude + 6 m over the top)
+    const BR={towerbridge:[65,200],rialto:[40,90],brooklyn:[88,650]};
+    for(const[fn,la,lo,hd]of D.lms){const o=BR[fn];if(!o)continue;let[ox,oz]=P(la,lo);
+      if(hd==='river'){let bd=1e18,bi=0;for(let i=0;i<NS;i++){const e=(RX[i]-ox)**2+(RZ[i]-oz)**2;if(e<bd){bd=e;bi=i;}}ox=RX[bi];oz=RZ[bi];}
+      for(let i=0;i<NS;i++)if(Math.hypot(RX[i]-ox,RZ[i]-oz)<o[1])RB[i]=Math.max(RB[i],o[0]+6-9);}
     for(let pass=0;pass<3;pass++){for(let i=NS-1;i>=0;i--)RB[i]=Math.max(RB[i],RB[(i+1)%NS]-STEP*.42);for(let i=0;i<NS;i++)RB[i]=Math.max(RB[i],RB[(i-1+NS)%NS]-STEP*.6);}
     let c=RB.slice();for(let i=0;i<NS;i++){let m=0;for(let k=-6;k<=6;k++)m=Math.max(m,c[(i+k+NS)%NS]);RB[i]=m;}
     c=RB.slice();for(let i=0;i<NS;i++){let m=0;for(let k=-5;k<=5;k++)m+=c[(i+k+NS)%NS];RB[i]=m/11;}
