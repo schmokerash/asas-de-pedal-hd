@@ -1837,7 +1837,7 @@ TERS.manaus.rw=75;TERS.paris.rw=24;TERS.london.rw=38;TERS.cairo.rw=45;
 for(const k in TERS)CITIES[k].ter=TERS[k];
 /* ---------- HD: 3D landmark models (models/*.glb), with the code-built landmarks as fallback ---------- */
 HD.lm={};HD.lmBox={};
-for(const n of['eiffel','liberty','towerbridge','bigben','pyramid','copacabana','teatro','belem','campanile']){
+for(const n of['eiffel','liberty','towerbridge','bigben','pyramid','copacabana','teatro','belem','campanile','cristo']){
   try{new THREE.GLTFLoader().load('models/'+n+'.glb',g=>{const s=g.scene;
     s.traverse(o=>{if(o.isMesh){o.userData.shared=true;o.castShadow=o.receiveShadow=true;}});
     HD.lmBox[n]=new THREE.Box3().setFromObject(s);HD.lm[n]=s;},undefined,()=>{});}catch(e){}
@@ -1879,6 +1879,9 @@ HD.facePath=(x,z)=>{const q=pathAt(LP.s||0);return Math.atan2(q.x-x,q.z-z);};
 LM.pyr=function(b,p,base){const h=base*.64,y=curLift();
   if(HD.lm&&HD.lm.pyramid&&HD.lmBox&&HD.lmBox.pyramid){const bx=HD.lmBox.pyramid,W=bx.max.x-bx.min.x,H=bx.max.y-bx.min.y;HD.lmPut('pyramid',p.x,p.z,-p.h,{sxz:base/W,sy:h/H,y});}
   else b.add('pyr','#d8c08a',p.x,0,p.z,base,h,base,-p.h);};
+// Christ the Redeemer: the finished statue (38 m with its pedestal) when the model has loaded, otherwise the scaffolded code version
+{const _st=HD.statue;HD.statue=()=>{if(!HD.lm.cristo)return _st();const G=new THREE.Group(),b=HD.lmBox.cristo,sz=new THREE.Vector3(),c=new THREE.Vector3();b.getSize(sz);b.getCenter(c);
+  const s=38/sz.y,m=HD.lm.cristo.clone(true);m.scale.setScalar(s);m.position.set(-c.x*s,-b.min.y*s,-c.z*s);G.add(m);G.userData.cristo=true;return G;};}
 /* ---------- HD: textured ground (textures/*.jpg) blended by slope, forest, shore and fields ---------- */
 HD.TX={};HD.TXM={};
 {
