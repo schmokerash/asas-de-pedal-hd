@@ -3034,7 +3034,7 @@ function judgeCards(dist){
 // ---- ghost of your best run ----
 const ghostPlane=makeBiplane({body:0xc8ccd0,stripe:0xe8ecf0,rib:0xd0d4d8,wing:0xeef0f2,wood:0xa0a4a8,rudA:0xe8ecf0,rudB:0xb0b4b8,roundA:0xd0d4d8,roundB:0xf0f0f0,shirt:0xe8ecf0,hat:0xe8ecf0,band:0x9a9ea2,scarf:0xd0d4d8});
 ghostPlane.traverse(o=>{o.castShadow=false;if(o.material){o.material.transparent=true;o.material.opacity=Math.min(o.material.opacity,.36);o.material.depthWrite=false;}});ghostPlane.visible=false;
-function updateGhost(dist){
+function updateGhost(dist){ghostPlane.visible=false;return;
   const g=S.ghost;ghostPlane.visible=!!g&&['countdown','flying','paused'].includes(state);if(!ghostPlane.visible)return;
   const f=S.t/.25,i=Math.min(g.alt.length-2,Math.floor(f));if(i<0){ghostPlane.visible=false;return;}
   const a=lerp(g.alt[i],g.alt[i+1],clamp(f-i,0,1))/10,q=pathAt(dist),x=q.x+Math.cos(q.h)*12,z=q.z+Math.sin(q.h)*12;
