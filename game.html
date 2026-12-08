@@ -964,7 +964,7 @@ HD.LOOKS={
   day:  {el:40,az:[.6,.35],turb:2.6,ray:1.3,mie:.003,g:.78,gain:.42,sun:3.0,col:0xfff0dc,hemi:.4,env:.5,exp:.43,cov:.25,cloud:[0xfff6ec,0xd8dce6]},
   dawn: {el:8,gain:.45,az:[-.93,-.37],turb:5,ray:2,mie:.002,g:.6,sun:2.4,col:0xffc490,hemi:.36,env:.4,exp:.5,cov:.3,cloud:[0xffd8b8,0x9aa0c0]},
   dusk: {el:7,gain:.45,az:[.93,-.37],turb:6,ray:2.2,mie:.002,g:.6,sun:2.3,col:0xffa462,hemi:.32,env:.4,exp:.5,cov:.3,cloud:[0xffc89a,0x8a7a98]},
-  night:{el:-14,grad:true,az:[.45,-.89],turb:2,ray:.6,mie:.003,g:.8,sun:.5,col:0x9fb0ff,hemi:.16,env:.35,exp:1.1,cov:.15,cloud:[0x5a6488,0x262c44],moon:true},
+  night:{el:-14,grad:true,az:[.45,-.89],turb:2,ray:.6,mie:.003,g:.8,sun:.7,col:0x9fb0ff,hemi:.26,env:.45,exp:1.25,cov:.15,cloud:[0x5a6488,0x262c44],moon:true},
   storm:{el:24,grad:true,az:[.6,.35],turb:10,ray:.15,mie:.03,g:.6,sun:.9,col:0xc8d0d8,hemi:.62,env:.5,exp:.48,cov:.85,cloud:[0x9aa0a8,0x50565e]}
 };
 HD.cloudMats=[0,1,2,3].map(()=>new THREE.SpriteMaterial({map:null,transparent:true,depthWrite:false,fog:true}));
@@ -1273,7 +1273,7 @@ const TREE={
 const treeMat=new THREE.MeshStandardMaterial({vertexColors:true}),canopyMat=new THREE.MeshStandardMaterial({vertexColors:true});
 const _ie=new THREE.Euler(),_iq=new THREE.Quaternion(),_ip=new THREE.Vector3(),_is=new THREE.Vector3(),_im=new THREE.Matrix4(),_ic=new THREE.Color();
 function tPush(b,k,x,y,z,s,col,ry=0,rz=0,sy=s){if(b.side)k+='|'+b.side;(b.inst[k]||(b.inst[k]=[])).push(x,y,z,s,sy,ry,rz,col);}
-function instBuild(b,parent){if(b.boats)HD.boatsAdd(b,parent);
+function instBuild(b,parent){if(b.boats)HD.boatsAdd(b,parent);HD.stripAttach(b,parent);
   for(const kk in b.inst){const a=b.inst[kk],n=a.length/8;if(!n)continue;const k=kk.split('|')[0],tinted=k!=='trunk'&&k!=='tall'&&k!=='ptrunk';
     // a light proxy geometry per batch, sharing the tree's buffers but with a bounding sphere around its instances, so batches off-screen are skipped
     let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9,z0=1e9,z1=-1e9;for(let i=0;i<n;i++){const o=i*8;x0=Math.min(x0,a[o]);x1=Math.max(x1,a[o]);y0=Math.min(y0,a[o+1]);y1=Math.max(y1,a[o+1]);z0=Math.min(z0,a[o+2]);z1=Math.max(z1,a[o+2]);}
@@ -2167,6 +2167,41 @@ function cityBoats(big){const c=S&&S.city;return(big?HD.BIG:HD.BOATS)[c]||(big?H
 pBoat=function(b,x,z,ry,r){const L=cityBoats(false),t=L[Math.floor((r?r():.5)*L.length)%L.length];HD.boat(b,x,z,ry,t,r);};
 pRiverboat=function(b,x,z,ry){const L=cityBoats(true),h=Math.abs(Math.sin(x*3.1+z*1.7)*43758.5)%1;HD.boat(b,x,z,ry,L[Math.floor(h*L.length)]);};
 pLiner=function(b,x,z,ry){HD.boat(b,x,z,ry,'liner');};
+/* ---------- HD: proper airstrips — planked pontoons on the water, packed-earth runways with mown margins on land, lit at night ---------- */
+{
+  const planks=(()=>{const c=document.createElement('canvas');c.width=256;c.height=256;const g=c.getContext('2d'),r=mulberry32(5);
+    for(let y=0;y<256;y+=16){const base=[[122,92,62],[132,100,68],[112,84,58],[140,108,72]][(y/16)%4];
+      for(let x=0;x<256;x+=2){const n=(r()-.5)*18;g.fillStyle=`rgb(${base[0]+n|0},${base[1]+n|0},${base[2]+n*.8|0})`;g.fillRect(x,y,2,16);}
+      g.fillStyle='rgba(30,20,12,.85)';g.fillRect(0,y,256,1.5);const j=(r()*256)|0;g.fillRect(j,y,1.5,16);
+      g.fillStyle='rgba(20,14,8,.7)';for(let k=0;k<4;k++){g.beginPath();g.arc((r()*256)|0,y+4+r()*8,1.2,0,7);g.fill();}}
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return t;})();
+  const pool=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),gr=g.createRadialGradient(64,64,4,64,64,62);
+    gr.addColorStop(0,'rgba(255,226,170,.9)');gr.addColorStop(.5,'rgba(255,210,140,.35)');gr.addColorStop(1,'rgba(255,200,120,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);})();
+  const M={};
+  const mat=k=>M[k]||(M[k]=k==='deck'?new THREE.MeshStandardMaterial({map:planks,roughness:.85,color:0xd8c8b0}):
+    k==='run'?new THREE.MeshStandardMaterial({map:HD.TX.earth||null,color:0xc8b090,roughness:.95}):
+    k==='grass'?new THREE.MeshStandardMaterial({map:HD.TX.park||HD.TX.grass||null,color:0xb8c8a0,roughness:.95}):
+    new THREE.MeshBasicMaterial({map:pool,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.32}));
+  // a ribbon following the flight line from s0 to s1, half-width w, at height y; texture repeats every rep metres
+  const ribbon=(s0,s1,w,y,rep,across)=>{const p=[],uv=[],idx=[];let n=0;
+    for(let s=s0;s<=s1+.01;s+=5){const a=place(s,-w),b=place(s,w);p.push(a.x,y,a.z,b.x,y,b.z);const v=s/rep;uv.push(0,v,across,v);
+      if(n){const i=n*2;idx.push(i-2,i,i-1,i-1,i,i+1);}n++;}
+    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.setIndex(idx);g.computeVertexNormals();
+    if(g.attributes.normal.getY(0)<0){idx.reverse();g.setIndex(idx);g.computeVertexNormals();}return g;};
+  HD.stripDeck=(b,d0,a,z,kind,top)=>{const s0=Math.max(a,d0),s1=Math.min(z,d0+CH);if(s1-s0<5)return;const objs=b.objs||(b.objs=[]),deck=!!S.deck||top>3;
+    const add=(g,k,ro)=>{const m=new THREE.Mesh(g,mat(k));m.receiveShadow=k!=='pool';if(ro)m.renderOrder=ro;objs.push(m);};
+    if(deck)add(ribbon(s0,s1,S.deck?16.5:16.8,top+.03,8,3),'deck');
+    else{add(ribbon(s0,s1,23.8,top-.02,14,3),'grass');add(ribbon(s0,s1,16.8,top+.03,12,2),'run');}
+    if(!NIGHT_ON||!LB)return;
+    // night: edge lights, green at the threshold, red at the far end, lamp posts with pools of light
+    const r=mulberry32((a|0)+11);
+    for(let s=Math.ceil(s0/15)*15;s<s1;s+=15)for(const o of[-1,1]){const q=place(s,o*17.6),c=s<a+20?'#7dff8a':s>z-25?'#ff5a4a':'#ffd890';LB.add('box',c,q.x,top+.25,q.z,.55,.45,.55,-q.h);}
+    for(let s=Math.ceil(s0/50)*50+25;s<s1;s+=50){for(const o of[-1,1]){const q=place(s,o*21);b.add('cyl6','#2a2a2a',q.x,top,q.z,.16,7,.16);b.add('box','#2a2a2a',q.x,top+7,q.z,.9,.3,.5,-q.h);LB.add('box','#fff0c8',q.x,top+6.8,q.z,.7,.25,.4,-q.h);}
+      const c=place(s,0),g=new THREE.PlaneGeometry(46,46);g.rotateX(-Math.PI/2);g.rotateY(-c.h);g.translate(c.x,top+.08,c.z);add(g,'pool',2);}};
+  HD.stripAttach=(b,parent)=>{if(!b.objs)return;for(const o of b.objs)parent.add(o);b.objs=null;};
+  // rings glow at night so they read against the dark city
+  {const al=HD.applyLook;HD.applyLook=(...a)=>{const r=al(...a);const n=!!(typeof NIGHT_ON!=='undefined'&&NIGHT_ON);ringMat.emissive.set(n?0xffb030:0x6a4208);ringMat.emissiveIntensity=n?1.6:.6;return r;};}
+}
 /* ---------- HD: real-map cities. Rio first: the true coastline, hills at their real heights, a real sightseeing loop ---------- */
 function makeRio(){
   const R={key:'rio',ready:false,group:null,len:0};
@@ -2368,7 +2403,7 @@ function makeCity(key,D){
   R.baseAt=d=>{d=wrap(d);const f=d/STEP,i=Math.floor(f)%NS,j=(i+1)%NS;return lerp(RB[i],RB[j],f-Math.floor(f));};
   R.ground=terrainH;
   const nearestI=(x,z)=>{let bi=0,bd=1e18;for(let i=0;i<NS;i++){const d=(RX[i]-x)**2+(RZ[i]-z)**2;if(d<bd){bd=d;bi=i;}}return[bi,Math.sqrt(bd)];};
-  R.mins=m=>{const lap=R.len/SPEED/60;return Math.max(1,Math.round(m/lap))*lap;};
+  R.inTown=inTown;R.mins=m=>{const lap=R.len/SPEED/60;return Math.max(1,Math.round(m/lap))*lap;};
   R.spots=()=>D.lms.map(([fn,la,lo])=>P(la,lo)).concat(D.sights.map(([la,lo])=>P(la,lo)));
   R.sights=Ss=>{const out=[],laps=Ss.demo?40:Math.ceil((Ss.dur*SPEED+600)/R.len)+1;
     for(const[la,lo,name,sub]of D.sights){const[x,z]=P(la,lo),[bi]=nearestI(x,z);for(let k=0;k<laps;k++){const s=bi*STEP+k*R.len;if(s>Ss.d0+200)out.push({name,sub,s});}}
@@ -2401,8 +2436,8 @@ function makeCity(key,D){
       const m=new THREE.Mesh(geo,terrMat);m.receiveShadow=m.castShadow=true;G.add(m);}
     // landmarks: the game's own builders and the 3D models, at their real addresses
     REAL._cnt={};REAL._ex=[];const b=new GB();b.lift=true;b.inst={};const prevLB=LB;LB=NIGHT_ON?new GB():null;if(LB)LB.lift=true;HD.xm=[];const LMXZ=[];
-    for(let[fn,la,lo,hd,sg]of D.lms){const[x,z]=P(la,lo),[bi]=nearestI(x,z);LMXZ.push([x,z,fn==='eiffel'?190:fn==='liberty'?260:fn==='pyramids'?420:fn==='pyr'?(sg||100)*.85+40:fn==='sphinx'?120:fn==='brooklyn'?520:fn==='notredame'||fn==='stpauls'?110:fn==='rialto'?60:130]);
-      const h=hd==='river'?RH[bi]:hd*Math.PI/180;
+    for(let[fn,la,lo,hd,sg]of D.lms){let[x,z]=P(la,lo);const[bi]=nearestI(x,z);LMXZ.push([x,z,fn==='eiffel'?190:fn==='liberty'?260:fn==='pyramids'?420:fn==='pyr'?(sg||100)*.85+40:fn==='sphinx'?120:fn==='brooklyn'?520:fn==='notredame'||fn==='stpauls'?110:fn==='rialto'?60:130]);
+      const h=hd==='river'?RH[bi]:hd*Math.PI/180;if(hd==='river'){x=RX[bi];z=RZ[bi];}
       // a bridge over the flight line: measure the water it has to span, bank to bank
       if(hd==='river'&&!sg){const ux=Math.cos(RH[bi]),uz=Math.sin(RH[bi]);let w=0;for(const sd of[-1,1])for(let t=0;t<400;t+=2){if(landS(x+ux*t*sd,z+uz*t*sd)>0){w+=t;break;}}sg=w;}
       LP.x=x;LP.z=z;LP.s=bi*STEP;LP.fresh=true;if(LM[fn])LM[fn](b,{x,z,h},sg||1);}
@@ -2416,6 +2451,8 @@ function makeCity(key,D){
     const BS={},B=(f,r)=>{const k=f+16*r;if(!BS[k]){const g=new GB();g.lift=true;g.inst=b.inst;BS[k]=g;}return BS[k];};
     const RS=[];for(let i=0;i<NS;i+=3)RS.push([RX[i],RZ[i]]);
     const nearRoute=(x,z,r)=>{for(const[a,c]of RS)if(Math.abs(a-x)<r&&Math.abs(c-z)<r&&Math.hypot(a-x,c-z)<r)return true;return false;};
+    const SR=[];for(let i=0;i*STEP<520;i+=2)SR.push([RX[i],RZ[i]]);for(let i=NS-1;(NS-i)*STEP<240;i-=2)SR.push([RX[i],RZ[i]]);
+    const nearStart=(x,z)=>SR.some(([a,c])=>Math.abs(a-x)<80&&Math.abs(c-z)<80&&Math.hypot(a-x,c-z)<80);
     const MAXB=q?3400:1600,CAND=[];
     for(let gx=X0;gx<X0+TW;gx+=STY.grid)for(let gz=Z0;gz<Z0+TH;gz+=STY.grid){
       const x=gx+(rnd()-.5)*STY.grid*.35,z=gz+(rnd()-.5)*STY.grid*.35,rd=rdist(x,z),k=rnd();
@@ -2423,13 +2460,13 @@ function makeCity(key,D){
       CAND.push([rd+rnd()*120,x,z]);}
     CAND.sort((a,c)=>a[0]-c[0]);let nb=0,ci=0;
     for(;ci<CAND.length;ci++){const[rd,x,z]=CAND[ci];if(nb>=MAXB)break;
-      if(rd<90&&nearRoute(x,z,42))continue;
+      if(rd<90&&nearRoute(x,z,42))continue;if(nearStart(x,z))continue;
       if(LMXZ.some(([a,c,r])=>Math.hypot(a-x,c-z)<r))continue;
       if(STY.zone&&!STY.zone(x,z,P))continue;
       if(REAL._ex.some(([a,c,r])=>Math.abs(a-x)<r&&Math.abs(c-z)<r))continue;
       LP.x=x;LP.z=z;LP.fresh=true;STY.put(B,x,z,rnd,P);nb++;}
     // beyond the detailed streets, a cheap carpet of blocks out to the horizon
-    {const FAR=[],MAXF=q?16000:7000;for(;ci<CAND.length&&FAR.length<MAXF;ci++){const[rd,x,z]=CAND[ci];if(rd<90&&nearRoute(x,z,42))continue;if(LMXZ.some(([a,c,r])=>Math.hypot(a-x,c-z)<r))continue;if(REAL._ex.some(([a,c,r])=>Math.abs(a-x)<r&&Math.abs(c-z)<r))continue;FAR.push([x,z]);}
+    {const FAR=[],MAXF=q?16000:7000;for(;ci<CAND.length&&FAR.length<MAXF;ci++){const[rd,x,z]=CAND[ci];if(rd<90&&nearRoute(x,z,42))continue;if(nearStart(x,z))continue;if(LMXZ.some(([a,c,r])=>Math.hypot(a-x,c-z)<r))continue;if(REAL._ex.some(([a,c,r])=>Math.abs(a-x)<r&&Math.abs(c-z)<r))continue;FAR.push([x,z]);}
       if(FAR.length){const bg=new THREE.BoxGeometry(1,1,1);bg.translate(0,.5,0);const fm=HD.cityMat.clone();fm.onBeforeCompile=HD.cityMat.onBeforeCompile;fm.customProgramCacheKey=()=>'hdcity1'+(NIGHT_ON?'n':'');fm.vertexColors=false;if(NIGHT_ON){fm.emissiveMap=REAL.winTex();fm.emissive.set('#ffc878');fm.emissiveIntensity=.5;}
         const FA=new Float32Array(FAR.length);FAR.forEach(([x,z],i)=>FA[i]=STY.fac(x,z,P));bg.setAttribute('fac',new THREE.InstancedBufferAttribute(FA,1));const im=new THREE.InstancedMesh(bg,fm,FAR.length),M=new THREE.Matrix4(),Qt=new THREE.Quaternion(),E=new THREE.Euler(),V=new THREE.Vector3(),Sc=new THREE.Vector3(),cc=new THREE.Color(),F=STY.far;
         FAR.forEach(([x,z],i)=>{const man=key==='newyork'&&REAL.inManhattan(x,z,P),h=man?25+Math.pow(rnd(),1.5)*140:F[0]+rnd()*(F[1]-F[0]),w=STY.grid*(.55+rnd()*.3);
@@ -2521,8 +2558,9 @@ const REAL=(()=>{
   R.ready=k=>!!(R.maps[k]&&R.maps[k].ready);
   // a session about as long as asked, ending where the loop runs low over water, so the landing is a gentle splash-down
   R.mins=(k,m)=>{const M=R.maps[k],tg=m*60*SPEED;let bd=tg,bs=1e9;
-    for(let d=tg*.82;d<=tg*1.22;d+=15){const e=d+60,p=M.pathAt(e+20),g=M.ground(p.x,p.z),q=M.pathAt(e-120),g2=M.ground(q.x,q.z),p3=M.pathAt(e+200),g3=M.ground(p3.x,p3.z),
-      sc=(M.baseAt(e)-Math.max(0,g))+(M.baseAt(e-120)-Math.max(0,g2))*.5+Math.abs(Math.max(0,g3)-Math.max(0,g))*.8+(g<-1?0:(M.dry?40:160))+Math.abs(d-tg)*.004;if(sc<bs){bs=sc;bd=d;}}
+    const clear=e=>{for(const o of[20,100,180,260,340]){const p=M.pathAt(e+o),g=M.ground(p.x,p.z);if(M.dry?(M.inTown&&M.inTown(p.x,p.z)):g>-1)return false;}return true;};
+    for(let d=tg*.75;d<=tg*1.3;d+=15){const e=d+60,p=M.pathAt(e+20),g=M.ground(p.x,p.z),q=M.pathAt(e-120),g2=M.ground(q.x,q.z),p3=M.pathAt(e+200),g3=M.ground(p3.x,p3.z),
+      sc=(M.baseAt(e)-Math.max(0,g))+(M.baseAt(e-120)-Math.max(0,g2))*.5+Math.abs(Math.max(0,g3)-Math.max(0,g))*.8+(g<-1?0:(M.dry?40:160))+(clear(e)?0:600)+Math.abs(d-tg)*.004;if(sc<bs){bs=sc;bd=d;}}
     return bd/SPEED/60;};
   R.set=(k,night)=>{const m=k&&R.ready(k)?R.maps[k]:null;
     if(R.cur)scene.remove(R.cur);R.cur=null;R.map=m;R.on=!!m;HD.noMir=[];HD.mirOK=false;if(!m)return;
@@ -2868,7 +2906,7 @@ function buildChunk(i){
 function dropChunk(m){scene.remove(m);m.traverse(o=>{if(o.isInstancedMesh)o.dispose();else if(o.geometry&&!o.isSprite&&!o.userData.shared)o.geometry.dispose();});}
 // aerodromes: a grass strip (or a wooden pier over water) at the start and finish of every flight
 function buildStrip(b,d0,a,z,kind){
-  const top=(S.deck?2:.3)+(kind==='end'?(REAL.on?(q=>Math.max(0,REAL.ground(q.x,q.z)))(place(a,0)):baseAtD(a)):0),r=mulberry32((a|0)+7);
+  const top=(S.deck?2:.3)+(kind==='end'?(REAL.on?(q=>Math.max(0,REAL.ground(q.x,q.z)))(place(a,0)):baseAtD(a)):0),r=mulberry32((a|0)+7);HD.stripDeck(b,d0,a,z,kind,top);
   for(let s=a;s<z;s+=10){if(s<d0||s>=d0+CH)continue;const p=place(s+5,0);
     b.add('box',S.deck?'#8a6a48':top>3?'#8a7a62':'#b8a070',p.x,0,p.z,34,top,10.5,-p.h,0,0,(r()-.5)*.03);
     if(!S.deck&&top<=3)b.add('box','#7a9a50',p.x,0,p.z,48,top-.05,10.5,-p.h);
