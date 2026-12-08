@@ -863,9 +863,9 @@ musTick=function(){
 // the app may be backgrounded: keep the recording in step with the music switch
 document.addEventListener('visibilitychange',()=>{const r=Mus.rec;if(!r)return;if(document.hidden)r.el.pause();else if(ST().music)r.el.play().catch(()=>{});});
 // extra recordings: more tunes per city (music/<city>2.mp3, <city>3.mp3) and a few that can play anywhere (music/generic1-4.mp3)
-const MUSX={};MUSX.CITY_EXTRA={london:['london2','london3']};
+const MUSX={};MUSX.CITY_EXTRA={london:['london2','london3'],venice:['venice2','venice3'],paris:['paris2','paris3']};
 MUSX.GENERIC=[];
-MUSX.TITLES={london2:'Fog on the Embankment',london3:'Piccadilly Lights'};
+MUSX.TITLES={london2:'Fog on the Embankment',london3:'Piccadilly Lights',venice2:'Lanterne sulla Laguna',venice3:'Serenata di San Marco',paris2:'Un Soir à Pigalle',paris3:'Valse des Quais'};
 for(const k of[...Object.values(MUSX.CITY_EXTRA).flat(),...MUSX.GENERIC])REC[k]=1;
 {const st=startTune;startTune=function(name){if(!SONGS[name]&&MUSX.TITLES[name]){recStop(true);Mus.song={title:MUSX.TITLES[name],bs:16};Mus.plan=null;Mus.nowPlaying=MUSX.TITLES[name];recStart(name);return;}st(name);};}
 /* ---------------- Wake lock / fullscreen ---------------- */
