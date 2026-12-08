@@ -1843,7 +1843,7 @@ TERS.manaus.rw=75;TERS.paris.rw=24;TERS.london.rw=38;TERS.cairo.rw=45;
 for(const k in TERS)CITIES[k].ter=TERS[k];
 /* ---------- HD: 3D landmark models (models/*.glb), with the code-built landmarks as fallback ---------- */
 HD.lm={};HD.lmBox={};
-for(const n of['eiffel','liberty','towerbridge','bigben','pyramid','copacabana','teatro','belem','campanile','cristo','sphinx','notredame','brooklyn','rialto','lacerda','martinelli','stpauls','palace','sacrecoeur','woolworth','sfrancisco','luz','fort','citadel','farol','castelo','basilica','haussmann','mosque','church','arc']){
+for(const n of['eiffel','liberty','towerbridge','bigben','pyramid','copacabana','teatro','belem','campanile','cristo','sphinx','notredame','brooklyn','rialto','lacerda','martinelli','stpauls','palace','sacrecoeur','woolworth','sfrancisco','luz','fort','citadel','farol','castelo','basilica','haussmann','mosque','church','arc','lisbon_house','cairo_house','vaporetto_m','gondola_m']){
   try{new THREE.GLTFLoader().load('models/'+n+'.glb',g=>{const s=g.scene;
     s.traverse(o=>{if(o.isMesh){o.userData.shared=true;o.castShadow=o.receiveShadow=true;}});
     HD.lmBox[n]=new THREE.Box3().setFromObject(s);HD.lm[n]=s;},undefined,()=>{});}catch(e){}
@@ -2118,14 +2118,24 @@ HD.MOVING={vaporetto:5,bateau:4,peniche:3,tug:4,ferry:5,gaiola:3,motor:7,gondola
     for(let i=0;i<8;i++){const a=-1+i/4,b=-1+(i+1)/4,r=len*.09;p.push(0,0,-len*.48, Math.sin(a)*r*2.2,0,-len*.48+Math.cos(a)*r, Math.sin(b)*r*2.2,0,-len*.48+Math.cos(b)*r);c.push(1,1,1,.6,.6,.6,.6,.6,.6);}
     g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));return g;};
   const WG={};
+  // boats that have a 3D model: [model, length m, turn so the bow points -z, draft, extras]
+  const gondolier=m=>{const g=new GB();g.add('box','#f2f2f2',0,.75,3.9,.42,.75,.28);g.add('box','#1a2a5a',0,.4,3.9,.4,.45,.28);g.add('box','#e8c8a8',0,1.62,3.9,.22,.24,.22);g.add('cyl6','#c8b070',0,1.8,3.9,.2,.06,.2);
+    const gm=g.build(boatMat);gm.position.y=.35;m.add(gm);};
+  const MODEL_BOATS={gondola:['gondola_m',11,-Math.PI/2,.15,gondolier],vaporetto:['vaporetto_m',23,Math.PI/2,.6]};
   // a prefab: records the boat; the builder adds the meshes once the chunk/city is built
   HD.boat=(b,x,z,ry,type,r,mv)=>{(b.boats||(b.boats=[])).push({x,z,ry,type,ci:Math.floor((r?r():Math.abs(Math.sin(x*12.9+z*78.2)))*6),mv});};
   HD.boatsAdd=(b,parent)=>{const list=[];
-    for(const o of b.boats){const B=HD.boatGeo(o.type,o.ci),m=new THREE.Mesh(B.geo,boatMat);m.userData.shared=true;m.castShadow=true;m.receiveShadow=true;
+    for(const o of b.boats){const B=HD.boatGeo(o.type,o.ci),MB=MODEL_BOATS[o.type];let m;
+      if(MB&&HD.lm&&HD.lm[MB[0]]){ // the modelled boat, bow to -z like the code boats, sitting at its waterline
+        m=new THREE.Group();const bx=HD.lmBox[MB[0]],sz=new THREE.Vector3(),c=new THREE.Vector3();bx.getSize(sz);bx.getCenter(c);const s=MB[1]/sz.x,k=HD.lm[MB[0]].clone(true);
+        k.scale.setScalar(s);k.rotation.y=MB[2];const cx=-c.x*s,cz=-c.z*s;k.position.set(Math.cos(MB[2])*cx+Math.sin(MB[2])*cz,-bx.min.y*s-MB[3],-Math.sin(MB[2])*cx+Math.cos(MB[2])*cz);
+        k.traverse(q=>{if(q.isMesh)q.castShadow=true;});m.add(k);if(MB[4])MB[4](m);}
+      else{m=new THREE.Mesh(B.geo,boatMat);m.userData.shared=true;}
+      m.castShadow=true;m.receiveShadow=true;
       m.position.set(o.x,0,o.z);m.rotation.set(0,o.ry,0,'YXZ');m.matrixAutoUpdate=true;
       if(B.lgeo&&NIGHT_ON){const lm=new THREE.Mesh(B.lgeo,lightMat);lm.userData.shared=true;m.add(lm);}
       const ud={ph:Math.abs(Math.sin(o.x*.37+o.z*.11))*6.3,amp:o.type==='liner'||o.type==='ferry'?.12:o.type==='gondola'?.08:.22,mv:o.mv||null,len:B.geo.boundingSphere.radius*2,puffs:[]};
-      if(ud.mv){const L=Math.round(ud.len);const w=new THREE.Mesh(WG[L]||(WG[L]=wakeGeo(L)),wakeMat);w.userData.shared=true;w.position.y=.08;w.renderOrder=1;m.add(w);}
+      if(ud.mv&&o.type!=='gondola'){const L=Math.round(ud.len);const w=new THREE.Mesh(WG[L]||(WG[L]=wakeGeo(L)),wakeMat);w.userData.shared=true;w.position.y=.08;w.renderOrder=1;m.add(w);}
       if(B.f.length&&HDQ())for(const f of B.f)for(let k=0;k<5;k++){const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:puffTex,color:0x9a9a9a,transparent:true,depthWrite:false,fog:true}));
         sp.userData.f=f;sp.userData.k=k;m.add(sp);ud.puffs.push(sp);}
       m.userData.boat=ud;parent.add(m);list.push(m);}
@@ -2465,13 +2475,13 @@ const REAL=(()=>{
           col=pick(r,['#c9bfae','#b5a892','#d8cbb0','#9a8e7e','#c4a890']);if(h>70&&r()<.55)pDeco(b,x,z,ry,w,h,col);else pBlock(b,x,0,z,ry,w,h,w*(.8+r()*.4),col,(r()-.5)*.05);}
         else pHouse(B(F.london,F.slate),x,z,ry,pick(r,['#8a4a3a','#94523e','#7a4a3a']),'#4a4a50',9+r()*5,12,8+r()*5);}},
     lisboa:{far:[8,15,['#f0ece0','#e8d8b0','#d89070','#f2e6cc']],fac:(x,z)=>((x*7.3+z*3.1)&1?F.lisboa:F.colonial)+16*F.terracotta,land:'#b8a888',quay:'#d2c6ac',grid:15,dens:.9,setback:12,tree:'#5a7a3a',
-      put(B,x,z,r){pHouse(B(r()<.45?F.lisboa:F.colonial,F.terracotta),x,z,REAL.street(x,z+300)+(r()-.5)*.3,pick(r,['#f3efe4','#f2d68a','#e8b0a0','#a8c8d8','#f0e2c4']),'#a8553a',10+r()*4,9+r()*3,8+r()*6);}},
+      put(B,x,z,r){if(REAL.extra('lisbon_house',70,.07,x,z,r,REAL.street(x,z+300),16))return;pHouse(B(r()<.45?F.lisboa:F.colonial,F.terracotta),x,z,REAL.street(x,z+300)+(r()-.5)*.3,pick(r,['#f3efe4','#f2d68a','#e8b0a0','#a8c8d8','#f0e2c4']),'#a8553a',10+r()*4,9+r()*3,8+r()*6);}},
     salvador:{far:[7,14,['#f2c84a','#5a9ad8','#e8786a','#7ac07a','#f2f0e8']],fac:()=>F.colonial+16*F.terracotta,land:'#b0a080',quay:'#cfc2a4',grid:16,dens:.85,setback:10,forest:'#3f7a35',
       put(B,x,z,r){if(REAL.extra('church',6,0.012,x,z,r,REAL.street(x,z),28))return;pHouse(B(F.colonial,F.terracotta),x,z,REAL.street(x,z)+(r()-.5)*.3,pick(r,['#f2c84a','#5a9ad8','#e8786a','#7ac07a','#f2f0e8','#e8a050','#c87ab0']),'#a8553a',9+r()*4,9+r()*3,7+r()*6);}},
     manaus:{far:[6,12,['#f2eee4','#e8d8b0','#d8c8a8']],fac:()=>F.colonial+16*F.terracotta,land:'#a89a7a',quay:'#b8aa8a',grid:18,dens:.72,setback:14,forest:'#2c5a28',trees:['#2c5a28','#3a6a2e','#24502a','#4a7a34'],
       put(B,x,z,r){if(REAL.extra('church',4,0.015,x,z,r,REAL.street(x,z),28))return;pHouse(B(F.colonial,F.terracotta),x,z,REAL.street(x,z)+(r()-.5)*.2,pick(r,['#f2eee4','#f2e0b0','#e8c8a0','#d8e0c8','#f0d0b8']),'#a8553a',9+r()*5,9+r()*3,6+r()*6);}},
     cairo:{far:[8,20,['#d8c8a0','#c8b088','#e0d4b4','#b8a080']],fac:()=>F.colonial+16*F.flat,land:'#c8b48a',quay:'#bca880',grid:16,dens:.85,setback:12,forest:'#4a7a3a',
-      put(B,x,z,r){const ry0=REAL.street(x,z);if(REAL.extra('mosque',24,.02,x,z,r,ry0,38))return;const b=B(F.colonial,F.flat),ry=ry0+(r()-.5)*.2,h=8+r()*14,w=11+r()*7,c=pick(r,['#d8c8a0','#c8b088','#e0d4b4','#b8a080','#e8dcc0']);
+      put(B,x,z,r){const ry0=REAL.street(x,z);if(REAL.extra('mosque',24,.02,x,z,r,ry0,38))return;if(REAL.extra('cairo_house',80,.07,x,z,r,ry0,15))return;const b=B(F.colonial,F.flat),ry=ry0+(r()-.5)*.2,h=8+r()*14,w=11+r()*7,c=pick(r,['#d8c8a0','#c8b088','#e0d4b4','#b8a080','#e8dcc0']);
         pBlock(b,x,0,z,ry,w,h,w*(.8+r()*.4),c);if(r()<.035){b.add('cyl8','#e8dcc0',x,h,z,1.5,16,1.5);b.add('cyl8','#e8dcc0',x,h+12,z,2.1,1,2.1);b.add('cone8','#c8b088',x,h+16,z,1.6,4,1.6);}}},
     saopaulo:{far:[8,22,['#c9bfae','#b8a890','#d8cbb0','#a89a86']],fac:(x,z,P)=>{const[a,c]=P(-23.5456,-46.6346);return Math.hypot(x-a,z-c)<1500?F.newyork+16*F.flat:F.colonial+16*F.terracotta;},land:'#9a9080',quay:'#a89c88',grid:22,dens:.85,setback:12,
       put(B,x,z,r,P){const[a,c]=P(-23.5456,-46.6346),dc=Math.hypot(x-a,z-c),ry=REAL.street(x,z)+(r()-.5)*.06;
