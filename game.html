@@ -2178,7 +2178,9 @@ pLiner=function(b,x,z,ry){HD.boat(b,x,z,ry,'liner');};
   const pool=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),gr=g.createRadialGradient(64,64,4,64,64,62);
     gr.addColorStop(0,'rgba(255,226,170,.9)');gr.addColorStop(.5,'rgba(255,210,140,.35)');gr.addColorStop(1,'rgba(255,200,120,0)');g.fillStyle=gr;g.fillRect(0,0,128,128);return new THREE.CanvasTexture(c);})();
   const M={};
-  const mat=k=>M[k]||(M[k]=k==='deck'?new THREE.MeshStandardMaterial({map:planks,roughness:.85,color:0xd8c8b0}):
+  const ready=k=>k==='run'?!!HD.TX.earth:k==='grass'?!!(HD.TX.park||HD.TX.grass):true;
+  const mat=k=>{if(M[k]&&!M[k].userData.tmp)return M[k];const m=mk(k);if(!ready(k))m.userData.tmp=1;return M[k]=m;};
+  const mk=k=>(k==='deck'?new THREE.MeshStandardMaterial({map:planks,roughness:.85,color:0xd8c8b0}):
     k==='run'?new THREE.MeshStandardMaterial({map:HD.TX.earth||null,color:0xc8b090,roughness:.95}):
     k==='grass'?new THREE.MeshStandardMaterial({map:HD.TX.park||HD.TX.grass||null,color:0xb8c8a0,roughness:.95}):
     new THREE.MeshBasicMaterial({map:pool,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.32}));
@@ -2440,7 +2442,7 @@ function makeCity(key,D){
       geo.setAttribute('color',new THREE.BufferAttribute(col,3));geo.setAttribute('splat',new THREE.BufferAttribute(spl,4));
       const m=new THREE.Mesh(geo,terrMat);m.receiveShadow=m.castShadow=true;G.add(m);}
     // landmarks: the game's own builders and the 3D models, at their real addresses
-    REAL._cnt={};REAL._ex=[];const b=new GB();b.lift=true;b.inst={};const prevLB=LB;LB=NIGHT_ON?new GB():null;if(LB)LB.lift=true;HD.xm=[];const LMXZ=[];
+    REAL._cnt={};REAL._ex=[];const OBS=new Map(),ob=(x,z,r)=>{const k=Math.floor(x/40)+','+Math.floor(z/40);(OBS.get(k)||OBS.set(k,[]).get(k)).push([x,z,r]);};REAL._ob=ob;const b=new GB();b.lift=true;b.inst={};const prevLB=LB;LB=NIGHT_ON?new GB():null;if(LB)LB.lift=true;HD.xm=[];const LMXZ=[];
     for(let[fn,la,lo,hd,sg]of D.lms){let[x,z]=P(la,lo);const[bi]=nearestI(x,z);LMXZ.push([x,z,fn==='eiffel'?190:fn==='liberty'?260:fn==='pyramids'?420:fn==='pyr'?(sg||100)*.85+40:fn==='sphinx'?120:fn==='brooklyn'?520:fn==='notredame'||fn==='stpauls'?110:fn==='rialto'?60:130]);
       const h=hd==='river'?RH[bi]:hd*Math.PI/180;if(hd==='river'){x=RX[bi];z=RZ[bi];}
       // a bridge over the flight line: measure the water it has to span, bank to bank
@@ -2456,8 +2458,14 @@ function makeCity(key,D){
     const BS={},B=(f,r)=>{const k=f+16*r;if(!BS[k]){const g=new GB();g.lift=true;g.inst=b.inst;BS[k]=g;}return BS[k];};
     const RS=[];for(let i=0;i<NS;i+=3)RS.push([RX[i],RZ[i]]);
     const nearRoute=(x,z,r)=>{for(const[a,c]of RS)if(Math.abs(a-x)<r&&Math.abs(c-z)<r&&Math.hypot(a-x,c-z)<r)return true;return false;};
-    const SR=[];for(let i=0;i*STEP<520;i+=2)SR.push([RX[i],RZ[i]]);for(let i=NS-1;(NS-i)*STEP<240;i-=2)SR.push([RX[i],RZ[i]]);
-    const nearStart=(x,z)=>SR.some(([a,c])=>Math.abs(a-x)<80&&Math.abs(c-z)<80&&Math.hypot(a-x,c-z)<80);
+    // landing fields: every ~1.2 km along the loop, the most open stretch (water first, away from landmarks) is kept clear for a strip,
+    // so whatever the session length there is somewhere safe to land; the take-off field is the first of them
+    const lmNear=(x,z)=>LMXZ.some(([a,c,r])=>Math.hypot(a-x,c-z)<r*.5+70);
+    const fieldScore=a=>{let sc=0;for(let o=0;o<=320;o+=40){const p=R.pathAt(a+o),g=terrainH(p.x,p.z);sc+=(g>-1?3:0)+(lmNear(p.x,p.z)?60:0);}
+      const p=R.pathAt(a+160);return sc+Math.max(0,R.baseAt(a+160)-Math.max(0,terrainH(p.x,p.z)))*.05;};
+    R.fields=[-110];for(let w=1200;w<R.len-900;w+=1200){let ba=w,bs=1e9;for(let a=w;a<w+1200;a+=50){const sc=fieldScore(a);if(sc<bs){bs=sc;ba=a;}}R.fields.push(ba);}
+    const FH=new Map();for(const fa of R.fields)for(let o=0;o<=(fa<0?440:330);o+=10){const p=R.pathAt(fa+o),k=Math.floor(p.x/60)+','+Math.floor(p.z/60);(FH.get(k)||FH.set(k,[]).get(k)).push([p.x,p.z]);}
+    const nearStart=(x,z)=>{const cx=Math.floor(x/60),cz=Math.floor(z/60);for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){const L=FH.get((cx+i)+','+(cz+j));if(L)for(const[a,c]of L)if(Math.hypot(a-x,c-z)<82)return true;}return false;};
     const MAXB=q?3400:1600,CAND=[];
     for(let gx=X0;gx<X0+TW;gx+=STY.grid)for(let gz=Z0;gz<Z0+TH;gz+=STY.grid){
       const x=gx+(rnd()-.5)*STY.grid*.35,z=gz+(rnd()-.5)*STY.grid*.35,rd=rdist(x,z),k=rnd();
@@ -2469,9 +2477,9 @@ function makeCity(key,D){
       if(LMXZ.some(([a,c,r])=>Math.hypot(a-x,c-z)<r))continue;
       if(STY.zone&&!STY.zone(x,z,P))continue;
       if(REAL._ex.some(([a,c,r])=>Math.abs(a-x)<r&&Math.abs(c-z)<r))continue;
-      LP.x=x;LP.z=z;LP.fresh=true;STY.put(B,x,z,rnd,P);nb++;}
+      LP.x=x;LP.z=z;LP.fresh=true;STY.put(B,x,z,rnd,P);ob(x,z,STY.grid*.75);nb++;}
     // beyond the detailed streets, a cheap carpet of blocks out to the horizon
-    {const FAR=[],MAXF=q?16000:7000;for(;ci<CAND.length&&FAR.length<MAXF;ci++){const[rd,x,z]=CAND[ci];if(rd<90&&nearRoute(x,z,42))continue;if(nearStart(x,z))continue;if(LMXZ.some(([a,c,r])=>Math.hypot(a-x,c-z)<r))continue;if(REAL._ex.some(([a,c,r])=>Math.abs(a-x)<r&&Math.abs(c-z)<r))continue;FAR.push([x,z]);}
+    {const FAR=[],MAXF=q?16000:7000;for(;ci<CAND.length&&FAR.length<MAXF;ci++){const[rd,x,z]=CAND[ci];if(rd<90&&nearRoute(x,z,42))continue;if(nearStart(x,z))continue;if(LMXZ.some(([a,c,r])=>Math.hypot(a-x,c-z)<r))continue;if(REAL._ex.some(([a,c,r])=>Math.abs(a-x)<r&&Math.abs(c-z)<r))continue;FAR.push([x,z]);ob(x,z,STY.grid*.6);}
       if(FAR.length){const bg=new THREE.BoxGeometry(1,1,1);bg.translate(0,.5,0);const fm=HD.cityMat.clone();fm.onBeforeCompile=HD.cityMat.onBeforeCompile;fm.customProgramCacheKey=()=>'hdcity1'+(NIGHT_ON?'n':'');fm.vertexColors=false;if(NIGHT_ON){fm.emissiveMap=REAL.winTex();fm.emissive.set('#ffc878');fm.emissiveIntensity=.5;}
         const FA=new Float32Array(FAR.length);FAR.forEach(([x,z],i)=>FA[i]=STY.fac(x,z,P));bg.setAttribute('fac',new THREE.InstancedBufferAttribute(FA,1));const im=new THREE.InstancedMesh(bg,fm,FAR.length),M=new THREE.Matrix4(),Qt=new THREE.Quaternion(),E=new THREE.Euler(),V=new THREE.Vector3(),Sc=new THREE.Vector3(),cc=new THREE.Color(),F=STY.far;
         FAR.forEach(([x,z],i)=>{const man=key==='newyork'&&REAL.inManhattan(x,z,P),h=man?25+Math.pow(rnd(),1.5)*140:F[0]+rnd()*(F[1]-F[0]),w=STY.grid*(.55+rnd()*.3);
@@ -2487,7 +2495,7 @@ function makeCity(key,D){
         if(!(want||palm)||inPark(x,z)||inPlaza(x,z))continue;TC.push([rd+rnd()*150,x,z,palm?1:0,wz]);}
       TC.sort((a,c)=>a[0]-c[0]);
       for(let i=0;i<TC.length&&i<MAXT;i++){const[,x,z,palm,wz]=TC[i],y=terrainH(x,z);
-        if(palm)iPalm(b,x,y,z,1+rnd()*.5,rnd);else{LP.x=x;LP.z=z;LP.fresh=true;pTree(b,x,z,(wz==='forest'?1.8:1.2)+rnd()*.9,pick(rnd,tc));}}}
+        if(nearStart(x,z))continue;ob(x,z,5);if(palm)iPalm(b,x,y,z,1+rnd()*.5,rnd);else{LP.x=x;LP.z=z;LP.fresh=true;pTree(b,x,z,(wz==='forest'?1.8:1.2)+rnd()*.9,pick(rnd,tc));}}}
     // park trees
     for(let gx=X0;gx<X0+TW;gx+=20)for(let gz=Z0;gz<Z0+TH;gz+=20){const x=gx+(rnd()-.5)*12,z=gz+(rnd()-.5)*12;
       if(!inPark(x,z)||landS(x,z)<8||rnd()<.35)continue;LP.x=x;LP.z=z;LP.fresh=true;pTree(b,x,z,.9+rnd()*.5,STY.tree||'#4f7a35');}
@@ -2506,7 +2514,9 @@ function makeCity(key,D){
     HD.cloudGroup=new THREE.Group();const cr=mulberry32(31);
     let top=0;for(let i=0;i<NS;i++)top=Math.max(top,RB[i]);for(let i=0;i<34;i++){const a=cr()*6.28,d=600+cr()*5500;HD.cloud(TCX+Math.cos(a)*d,top+650+cr()*500,TCZ+Math.sin(a)*d,4+cr()*4,cr);}
     G.add(HD.cloudGroup);HD.cloudGroup=null;
-    R.group=G;return G;};
+    for(const[a,c,r]of LMXZ)ob(a,c,r*.5);
+    G.userData.obst=(x,z,pad)=>{const cx=Math.floor(x/40),cz=Math.floor(z/40);for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){const L=OBS.get((cx+i)+','+(cz+j));if(L)for(const[a,c,r]of L)if(Math.hypot(a-x,c-z)<r+pad)return true;}return false;};
+    REAL._ob=null;R.group=G;return G;};
   return R;
 }
 const REAL=(()=>{
@@ -2555,21 +2565,27 @@ const REAL=(()=>{
   R.street=(x,z)=>.6*Math.sin(x*.00061+1.3)+.5*Math.cos(z*.00083)+.3*Math.sin((x+z)*.0011);
   R.add=m=>{R.maps[m.key]=m;};
   // occasional model buildings among the streets (Paris corners, Cairo mosques, colonial churches), capped per city
-  R.extra=(n,cap,prob,x,z,r,ry,h)=>{if(!HD.lm[n]||!HD.xm||r()>prob)return false;R._cnt=R._cnt||{};if((R._cnt[n]||0)>=cap)return false;R._cnt[n]=(R._cnt[n]||0)+1;HD.lmPut(n,x,z,ry,{h});(R._ex||(R._ex=[])).push([x,z,h*.75]);return true;};
+  R.extra=(n,cap,prob,x,z,r,ry,h)=>{if(!HD.lm[n]||!HD.xm||r()>prob)return false;R._cnt=R._cnt||{};if((R._cnt[n]||0)>=cap)return false;R._cnt[n]=(R._cnt[n]||0)+1;HD.lmPut(n,x,z,ry,{h});(R._ex||(R._ex=[])).push([x,z,h*.75]);if(R._ob)R._ob(x,z,h*.75);return true;};
   // lit windows for the far blocks at night
   R.winTex=()=>{if(R._win)return R._win;const c=document.createElement('canvas');c.width=64;c.height=128;const g=c.getContext('2d'),r=mulberry32(77);g.fillStyle='#000';g.fillRect(0,0,64,128);
     for(let y=4;y<124;y+=8)for(let x=3;x<64;x+=8)if(r()<.26){g.fillStyle=r()<.5?'#ffe0a0':'#d89850';g.fillRect(x,y,4,4);}
     R._win=new THREE.CanvasTexture(c);R._win.colorSpace=THREE.SRGBColorSpace;return R._win;};
   R.ready=k=>!!(R.maps[k]&&R.maps[k].ready);
   // a session about as long as asked, ending where the loop runs low over water, so the landing is a gentle splash-down
-  R.mins=(k,m)=>{const M=R.maps[k],tg=m*60*SPEED;let bd=tg,bs=1e9;
-    const clear=e=>{for(const o of[20,100,180,260,340]){const p=M.pathAt(e+o),g=M.ground(p.x,p.z);if(M.dry?(M.inTown&&M.inTown(p.x,p.z)):g>-1)return false;}return true;};
-    for(let d=tg*.75;d<=tg*1.3;d+=15){const e=d+60,p=M.pathAt(e+20),g=M.ground(p.x,p.z),q=M.pathAt(e-120),g2=M.ground(q.x,q.z),p3=M.pathAt(e+200),g3=M.ground(p3.x,p3.z),
-      sc=(M.baseAt(e)-Math.max(0,g))+(M.baseAt(e-120)-Math.max(0,g2))*.5+Math.abs(Math.max(0,g3)-Math.max(0,g))*.8+(g<-1?0:(M.dry?40:160))+(clear(e)?0:600)+Math.abs(d-tg)*.004;if(sc<bs){bs=sc;bd=d;}}
+  R.ensure=(k,night)=>{const ck=k+(night?'|n':'');if(!R.cache[ck]){const pn=NIGHT_ON;NIGHT_ON=night;R.cache[ck]=R.maps[k].build();NIGHT_ON=pn;}return R.cache[ck];};
+  // a strip is clear when nothing stands on it, its margins, the crowd and flag lines or the hangar plot
+  R.stripClear=(k,night,a)=>{const M=R.maps[k],G=R.ensure(k,night),obst=G.userData.obst;if(!obst)return true;
+    for(let o=0;o<=320;o+=20){const p=M.pathAt(a+o),c=Math.cos(p.h),sn=Math.sin(p.h);for(const l of[-62,-48,-34,-20,-8,0,8,20,34])if(obst(p.x+c*l,p.z+sn*l,2))return false;}return true;};
+  R.mins=(k,m,night)=>{const M=R.maps[k],tg=m*60*SPEED;let bd=tg,bs=1e9;
+    for(let d=tg*.6;d<=tg*1.5;d+=15){const e=d+60,p=M.pathAt(e+20),g=M.ground(p.x,p.z),q=M.pathAt(e-120),g2=M.ground(q.x,q.z),p3=M.pathAt(e+200),g3=M.ground(p3.x,p3.z);
+      let sc=(M.baseAt(e)-Math.max(0,g))+(M.baseAt(e-120)-Math.max(0,g2))*.5+Math.abs(Math.max(0,g3)-Math.max(0,g))*.8+(g<-1?0:(M.dry?40:160))+Math.abs(d-tg)*.006;
+      if(sc+0>=bs)continue;if(!R.stripClear(k,night,e+20))sc+=5000;if(sc<bs){bs=sc;bd=d;}}
+    // nothing clear in the window: land on the nearest prepared field
+    if(bs>=5000&&M.fields){const L=M.len;let best=null,bdd=1e18;for(const fa of M.fields)for(let lap=0;lap<6;lap++){const d=fa+lap*L-20-60;if(d<tg*.4)continue;const dd=Math.abs(d-tg);if(dd<bdd){bdd=dd;best=d;}}if(best!=null)bd=best;}
     return bd/SPEED/60;};
   R.set=(k,night)=>{const m=k&&R.ready(k)?R.maps[k]:null;
     if(R.cur)scene.remove(R.cur);R.cur=null;R.map=m;R.on=!!m;HD.noMir=[];HD.mirOK=false;if(!m)return;
-    const ck=k+(night?'|n':'');if(!R.cache[ck]){const pn=NIGHT_ON;NIGHT_ON=night;R.cache[ck]=m.build();NIGHT_ON=pn;}
+    const ck=k+(night?'|n':'');R.ensure(k,night);
     // keep at most two built cities in memory
     const keys=Object.keys(R.cache);if(keys.length>2)for(const kk of keys.slice(0,keys.length-2))if(kk!==ck){R.cache[kk].traverse(o=>{if(o.isInstancedMesh)o.dispose();else if(o.geometry&&!o.isSprite&&!o.userData.shared)o.geometry.dispose();});delete R.cache[kk];}
     R.cur=R.cache[ck];scene.add(R.cur);HD.noMir=[];R.cur.traverse(o=>{if(o.userData.noMirror)HD.noMir.push(o);});HD.mirOK=false;};
@@ -2775,7 +2791,7 @@ function altFromRpm(rpm){const s=ST();return clamp(ALT_LO+(rpm-s.low)/(s.high-s.
 function rpmFromAlt(a){const s=ST();return s.low+(a-ALT_LO)/ALT_SPAN*(s.high-s.low);}
 
 let S=null;
-function makeSession(def){if(CITIES[def.city].real&&!def.demo&&REAL.ready(def.city))def={...def,mins:REAL.mins(def.city,def.mins||6)};
+function makeSession(def){if(CITIES[def.city].real&&!def.demo&&REAL.ready(def.city))def={...def,mins:REAL.mins(def.city,def.mins||6,!!(def.look&&def.look.night))};
   const s={def,city:def.city,mode:def.mode||'normal',demo:!!def.demo,speed:SPEED,d0:60,t:0,dur:def.demo?1e9:0,
     segs:[],phases:[],baseArr:[0],rings:[],next:0,meshes:[],score:0,combo:0,bestCombo:0,hits:0,perfects:0,misses:0,
     rpmSum:0,rpmN:0,rpmMax:0,revs:0,phaseIdx:-1,capShown:new Set(),finished:false,seed:def.seed||((Math.random()*1e6)|0),
