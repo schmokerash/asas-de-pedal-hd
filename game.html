@@ -790,8 +790,8 @@ function musPlayStep(t){
 function nextTune(poolKey){
   let bag=Mus.bags[poolKey];
   if(!bag||!bag.list.length){let list;
-    if(poolKey.startsWith('fly:')){const city=poolKey.slice(4),own=CITY_TUNE[city],rest=POOLS.fly.filter(k=>k!==own).sort(()=>Math.random()-.5);
-      list=[];rest.forEach((k,i)=>{if(i%2===0&&own)list.push(own);list.push(k);});}
+    if(poolKey.startsWith('fly:')){const city=poolKey.slice(4),own=CITY_TUNE[city],owns=[own,...(MUSX.CITY_EXTRA[city]||[])].filter(Boolean).sort(()=>Math.random()-.5),rest=POOLS.fly.filter(k=>k!==own).concat(MUSX.GENERIC||[]).sort(()=>Math.random()-.5);
+      list=[];let oi=0;rest.forEach((k,i)=>{if(i%2===0&&owns.length)list.push(owns[oi++%owns.length]);list.push(k);});}
     else list=(POOLS[poolKey]||POOLS.menu).slice().sort(()=>Math.random()-.5);
     if(bag&&bag.last&&list[0]===bag.last&&list.length>1)list.push(list.shift());
     bag=Mus.bags[poolKey]={list,last:null};}
@@ -862,6 +862,12 @@ musTick=function(){
 };
 // the app may be backgrounded: keep the recording in step with the music switch
 document.addEventListener('visibilitychange',()=>{const r=Mus.rec;if(!r)return;if(document.hidden)r.el.pause();else if(ST().music)r.el.play().catch(()=>{});});
+// extra recordings: more tunes per city (music/<city>2.mp3, <city>3.mp3) and a few that can play anywhere (music/generic1-4.mp3)
+const MUSX={};MUSX.CITY_EXTRA={london:['london2','london3']};
+MUSX.GENERIC=[];
+MUSX.TITLES={london2:'London Track 2',london3:'London Track 3'};
+for(const k of[...Object.values(MUSX.CITY_EXTRA).flat(),...MUSX.GENERIC])REC[k]=1;
+{const st=startTune;startTune=function(name){if(!SONGS[name]&&MUSX.TITLES[name]){recStop(true);Mus.song={title:MUSX.TITLES[name],bs:16};Mus.plan=null;Mus.nowPlaying=MUSX.TITLES[name];recStart(name);return;}st(name);};}
 /* ---------------- Wake lock / fullscreen ---------------- */
 let wakeLock=null;
 async function wake(on){try{
