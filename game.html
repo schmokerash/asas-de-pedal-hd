@@ -2183,7 +2183,9 @@ pLiner=function(b,x,z,ry){HD.boat(b,x,z,ry,'liner');};
   const M={};
   const ready=k=>k==='run'?!!HD.TX.earth:k==='grass'?!!(HD.TX.park||HD.TX.grass):true;
   const mat=k=>{if(M[k]&&!M[k].userData.tmp)return M[k];const m=mk(k);if(!ready(k))m.userData.tmp=1;return M[k]=m;};
-  const mk=k=>(k==='deck'?new THREE.MeshStandardMaterial({map:planks,roughness:.85,color:0xd8c8b0}):
+  // drawn just above the strip's own deck, pulled forward in depth so it never loses to it at a distance
+  const po=m=>{if(m.isMeshStandardMaterial){m.polygonOffset=true;m.polygonOffsetFactor=-2;m.polygonOffsetUnits=-6;}return m;};
+  const mk=k=>po(k==='deck'?new THREE.MeshStandardMaterial({map:planks,roughness:.85,color:0xd8c8b0}):
     k==='run'?new THREE.MeshStandardMaterial({map:HD.TX.earth||null,color:0xc8b090,roughness:.95}):
     k==='grass'?new THREE.MeshStandardMaterial({map:HD.TX.park||HD.TX.grass||null,color:0xb8c8a0,roughness:.95}):
     new THREE.MeshBasicMaterial({map:pool,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,opacity:.32}));
@@ -2939,7 +2941,7 @@ function buildStrip(b,d0,a,z,kind){
   for(let s=a;s<z;s+=10){if(s<d0||s>=d0+CH)continue;const p=place(s+5,0);
     b.add('box',S.deck?'#8a6a48':top>3?'#8a7a62':'#b8a070',p.x,0,p.z,34,top,10.5,-p.h,0,0,(r()-.5)*.03);
     if(!S.deck&&top<=3)b.add('box','#7a9a50',p.x,0,p.z,48,top-.05,10.5,-p.h);
-    if(((s/10)|0)%2===0)b.add('box','#efe6d0',p.x,top,p.z,1.2,.08,5,-p.h);}
+    if(((s/10)|0)%2===0)b.add('box','#efe6d0',p.x,top,p.z,1.2,.2,5,-p.h);}
   const inC=s=>s>=d0&&s<d0+CH,ry=q=>-q.h;
   const sh=a+60;if(inC(sh)){
     if(!S.deck){const q=place(sh,-48);b.add('box','#9a8a6a',q.x,top,q.z,22,9,28,ry(q));b.add('pyr','#6a6a70',q.x,top+9,q.z,23,5,29,ry(q));const dq=place(sh-13,-48);b.add('box','#2a2420',dq.x,top,dq.z,16,7,.4,ry(dq));}
