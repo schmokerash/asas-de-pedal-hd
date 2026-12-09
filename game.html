@@ -2439,15 +2439,18 @@ function makeCity(key,D){
       for(const[a,b]of[[0,0],[14,0],[-14,0],[0,14],[0,-14]])g=Math.max(g,terrainH(p.x+nx/tl*a+t.x*b,p.z+nzz/tl*a+t.z*b));
       RB[i]=Math.max(p.y,g>0?g+6:0);}
     // bridges over the flight line: fly clear above them (lowest altitude + 6 m over the top)
-    const BR={towerbridge:[65,200],rialto:[40,90],brooklyn:[52,650],manhattanbr:[60,600],williamsburg:[60,650],queensboro:[72,500]};
+    R.bridges=[];const BR={towerbridge:[65,200],rialto:[40,90],brooklyn:[52,650],manhattanbr:[60,600],williamsburg:[60,650],queensboro:[72,500]};
     for(const[fn,la,lo,hd]of D.lms){const o=BR[fn];if(!o)continue;let[ox,oz]=P(la,lo);
       if(hd==='river'){let bd=1e18,bi=0;for(let i=0;i<NS;i++){const e=(RX[i]-ox)**2+(RZ[i]-oz)**2;if(e<bd){bd=e;bi=i;}}ox=RX[bi];oz=RZ[bi];}
-      for(let i=0;i<NS;i++)if(Math.hypot(RX[i]-ox,RZ[i]-oz)<o[1])RB[i]=Math.max(RB[i],o[0]+6-9);}
+      let bd=1e18,bi=0;for(let i=0;i<NS;i++){const e=(RX[i]-ox)**2+(RZ[i]-oz)**2;if(e<bd){bd=e;bi=i;}}R.bridges.push({s:bi*STEP,top:o[0]});}
     for(let pass=0;pass<3;pass++){for(let i=NS-1;i>=0;i--)RB[i]=Math.max(RB[i],RB[(i+1)%NS]-STEP*.42);for(let i=0;i<NS;i++)RB[i]=Math.max(RB[i],RB[(i-1+NS)%NS]-STEP*.6);}
     let c=RB.slice();for(let i=0;i<NS;i++){let m=0;for(let k=-6;k<=6;k++)m=Math.max(m,c[(i+k+NS)%NS]);RB[i]=m;}
     c=RB.slice();for(let i=0;i<NS;i++){let m=0;for(let k=-5;k<=5;k++)m+=c[(i+k+NS)%NS];RB[i]=m/11;}
   }
   const wrap=d=>((d%R.len)+R.len)%R.len;
+  // rings around a bridge ask for enough height to clear it centrally; dropping lower is the player's choice
+  R.ringsOverBridges=s=>{if(!REAL.on||!R.bridges||!s.rings)return;for(const r of s.rings)for(const b of R.bridges){let dd=wrap(r.d-b.s);if(dd>R.len/2)dd-=R.len;const ad=Math.abs(dd);if(ad>420)continue;
+    const want=rpmFromAlt(b.top+7-R.baseAt(r.d)),k=ad<200?1:1-(ad-200)/220,v=lerp(r.rpm,Math.max(r.rpm,want),k);r.rpm=Math.round(clamp(v,ST().low+3,ST().high-3));}};
   R.pathAt=d=>{d=wrap(d);const f=d/STEP,i=Math.floor(f)%NS,j=(i+1)%NS,k=f-Math.floor(f);let dh=RH[j]-RH[i];if(dh>Math.PI)dh-=Math.PI*2;if(dh<-Math.PI)dh+=Math.PI*2;
     return{x:lerp(RX[i],RX[j],k),z:lerp(RZ[i],RZ[j],k),h:RH[i]+dh*k};};
   R.baseAt=d=>{d=wrap(d);const f=d/STEP,i=Math.floor(f)%NS,j=(i+1)%NS;return lerp(RB[i],RB[j],f-Math.floor(f));};
@@ -2869,7 +2872,7 @@ function makeSession(def){if(CITIES[def.city].real&&!def.demo&&REAL.ready(def.ci
     else for(let t=9;t<s.dur-.5;t+=RING_DT){const r=rpmAt(s,t);if(r!=null)s.rings.push({t,d:s.d0+t*SPEED,rpm:Math.round(clamp(r,ST().low+3,ST().high-3)),mesh:null,state:0,anim:0});}
     const cn=cityCards(s.city),_all=cn.map((_,i)=>i),_ks=_all.filter(i=>!save.cards[s.city+':'+i]).concat(_all.filter(i=>save.cards[s.city+':'+i]).sort(()=>Math.random()-.5)).slice(0,3).sort((a,b)=>a-b);
     s.cards=[.22,.5,.8].map((f,j)=>{const k=_ks[j],t=Math.max(14,f*s.dur);return{k,id:s.city+':'+k,name:cn[k],t,d:s.d0+t*SPEED,rpm:Math.round(clamp(rpmHold(s,t),ST().low+3,ST().high-3)),mesh:null,state:0,anim:0};});
-    s.rings=s.rings.filter(r=>!s.cards.some(c=>Math.abs(c.t-r.t)<1.4));
+    s.rings=s.rings.filter(r=>!s.cards.some(c=>Math.abs(c.t-r.t)<1.4));if(REAL.on&&REAL.map&&REAL.map.ringsOverBridges)REAL.map.ringsOverBridges(s);
     if(def.look&&def.look.storm){s.windSegs=[];for(let t=50;t<s.dur-60;t+=75)s.windSegs.push([t,t+20]);}
     s.ghostKey=ghostKey(def,s);s.ghost=loadGhost(s.ghostKey);s.rec={alt:[],score:[]};
   }
