@@ -1854,7 +1854,7 @@ TERS.manaus.rw=75;TERS.paris.rw=24;TERS.london.rw=38;TERS.cairo.rw=45;
 for(const k in TERS)CITIES[k].ter=TERS[k];
 /* ---------- HD: 3D landmark models (models/*.glb), with the code-built landmarks as fallback ---------- */
 HD.lm={};HD.lmBox={};
-for(const n of['eiffel','liberty','towerbridge','bigben','pyramid','copacabana','teatro','belem','campanile','cristo','sphinx','notredame','brooklyn','rialto','lacerda','martinelli','stpauls','palace','sacrecoeur','woolworth','sfrancisco','luz','fort','citadel','farol','castelo','basilica','haussmann','mosque','church','arc','lisbon_house','cairo_house','vaporetto_m','gondola_m','pilot','corvo_bust','crowd','parliament','ellis','clinton','manhattanbr','williamsburg','brooklyn2','queensboro']){
+for(const n of['eiffel','liberty','towerbridge','bigben','pyramid','copacabana','teatro','belem','campanile','cristo','sphinx','notredame','brooklyn','rialto','lacerda','martinelli','stpauls','palace','sacrecoeur','woolworth','sfrancisco','luz','fort','citadel','farol','castelo','basilica','haussmann','mosque','church','arc','lisbon_house','cairo_house','vaporetto_m','gondola_m','pilot','corvo_bust','crowd','parliament','ellis','clinton','queensboro','gbr_meshy']){
   try{new THREE.GLTFLoader().load('models/'+n+'.glb',g=>{const s=g.scene;
     s.traverse(o=>{if(o.isMesh){o.userData.shared=true;o.castShadow=o.receiveShadow=true;}});
     HD.lmBox[n]=new THREE.Box3().setFromObject(s);HD.lm[n]=s;},undefined,()=>{});}catch(e){}
@@ -1930,10 +1930,15 @@ LM.pyr=function(b,p,base){const h=base*.64,y=curLift();
       for(let t=t0+38;t<te;t+=42){const qx=p.x+dx*t,qz=p.z+dz*t,g=Math.max(-6,REAL.ground(qx,qz)-1);b.add('box','#8a8478',qx,g,qz,7,dy-3.2-g,W*.9,ry);}
       const ex=p.x+dx*te,ez=p.z+dz*te,g=Math.max(0,REAL.ground(ex,ez)-1);b.add('box','#7d776c',ex,g,ez,14,dy-g,W*.95,ry);}
     b.lift=lf;};
-  LM.manhattanbr=bridgeLM('manhattanbr',108,40,.43,[.70,.185]);LM.williamsburg=bridgeLM('williamsburg',108,36,.49,[.785,.19]);LM.queensboro=bridgeLM('queensboro',110,36,.49);
+  // one clean generic bridge for the three East River crossings: whole bridge with side spans, main span over the river at its real length,
+  // towers kept at a believable height, deck at the real width, tinted per bridge
+  const fullBR=(span,W,col)=>function(b,p){const n='gbr_meshy';if(!HD.lm[n]||!REAL.on)return;const bx=HD.lmBox[n],Lm=bx.max.x-bx.min.x,sx=span/(.404*Lm),L=Lm*sx,ux=Math.cos(p.h),uz=Math.sin(p.h);
+    const k=HD.xm.length;HD.lmPut(n,p.x-ux*.035*L,p.z-uz*.035*L,RY(p.h+Math.PI/2),{sxz:sx,sy:105/(bx.max.y-bx.min.y),sz:W/(bx.max.z-bx.min.z),y:-3});
+    for(let i=k;i<HD.xm.length;i++)HD.xm[i].traverse(o=>{if(o.isMesh){o.material=o.material.clone();o.material.color.set(col);}});};
+  LM.manhattanbr=fullBR(448,37,0x8a9cb0);LM.williamsburg=fullBR(488,36,0xa0705a);LM.queensboro=bridgeLM('queensboro',110,36,.49);
   LM.ellis=function(b,p){if(!HD.lm.ellis)return;HD.lmPut('ellis',p.x,p.z,HD.facePath(p.x,p.z),{len:115});};
   LM.clinton=function(b,p){if(!HD.lm.clinton)return;HD.lmPut('clinton',p.x,p.z,HD.facePath(p.x,p.z),{len:64});};
-  LM.brooklyn=function(b,p,sg){if(!use('brooklyn'))return orig.brooklyn.call(this,b,p,sg);if(REAL.on){bridgeLM('brooklyn',100,26,.51).call(this,b,p,sg);}else HD.lmPut('brooklyn',p.x,p.z,RY(p.h),{h:84,y:0});};
+  LM.brooklyn=function(b,p,sg){if(!use('brooklyn'))return orig.brooklyn.call(this,b,p,sg);if(REAL.on){fullBR(486,26,0x9c968a).call(this,b,p,sg);}else HD.lmPut('brooklyn',p.x,p.z,RY(p.h),{h:84,y:0});};
 }
 // third batch: bearings where the real orientation matters, otherwise turned to face the flight line
 {
@@ -2439,7 +2444,7 @@ function makeCity(key,D){
       for(const[a,b]of[[0,0],[14,0],[-14,0],[0,14],[0,-14]])g=Math.max(g,terrainH(p.x+nx/tl*a+t.x*b,p.z+nzz/tl*a+t.z*b));
       RB[i]=Math.max(p.y,g>0?g+6:0);}
     // bridges over the flight line: fly clear above them (lowest altitude + 6 m over the top)
-    R.bridges=[];const BR={towerbridge:[65,200],rialto:[40,90],brooklyn:[52,650],manhattanbr:[60,600],williamsburg:[60,650],queensboro:[72,500]};
+    R.bridges=[];const BR={towerbridge:[65,200],rialto:[40,90],brooklyn:[47,650],manhattanbr:[47,600],williamsburg:[47,650],queensboro:[72,500]};
     for(const[fn,la,lo,hd]of D.lms){const o=BR[fn];if(!o)continue;let[ox,oz]=P(la,lo);
       if(hd==='river'){let bd=1e18,bi=0;for(let i=0;i<NS;i++){const e=(RX[i]-ox)**2+(RZ[i]-oz)**2;if(e<bd){bd=e;bi=i;}}ox=RX[bi];oz=RZ[bi];}
       let bd=1e18,bi=0;for(let i=0;i<NS;i++){const e=(RX[i]-ox)**2+(RZ[i]-oz)**2;if(e<bd){bd=e;bi=i;}}R.bridges.push({s:bi*STEP,top:o[0]});}
@@ -2447,6 +2452,7 @@ function makeCity(key,D){
     let c=RB.slice();for(let i=0;i<NS;i++){let m=0;for(let k=-6;k<=6;k++)m=Math.max(m,c[(i+k+NS)%NS]);RB[i]=m;}
     c=RB.slice();for(let i=0;i<NS;i++){let m=0;for(let k=-5;k<=5;k++)m+=c[(i+k+NS)%NS];RB[i]=m/11;}
   }
+  const FULLBR={brooklyn:1,manhattanbr:1,williamsburg:1};
   const wrap=d=>((d%R.len)+R.len)%R.len;
   // rings around a bridge ask for enough height to clear it centrally; dropping lower is the player's choice
   R.ringsOverBridges=s=>{if(!REAL.on||!R.bridges||!s.rings)return;for(const r of s.rings)for(const b of R.bridges){let dd=wrap(r.d-b.s);if(dd>R.len/2)dd-=R.len;const ad=Math.abs(dd);if(ad>420)continue;
@@ -2498,7 +2504,7 @@ function makeCity(key,D){
       const m=new THREE.Mesh(geo,terrMat);m.receiveShadow=m.castShadow=true;G.add(m);}
     // landmarks: the game's own builders and the 3D models, at their real addresses
     REAL._cnt={};REAL._ex=[];const OBS=new Map(),ob=(x,z,r)=>{const k=Math.floor(x/40)+','+Math.floor(z/40);(OBS.get(k)||OBS.set(k,[]).get(k)).push([x,z,r]);};REAL._ob=ob;const b=new GB();b.lift=true;b.inst={};const prevLB=LB;LB=NIGHT_ON?new GB():null;if(LB)LB.lift=true;HD.xm=[];const LMXZ=[];
-    for(let[fn,la,lo,hd,sg]of D.lms){let[x,z]=P(la,lo);const[bi]=nearestI(x,z);LMXZ.push([x,z,fn==='eiffel'?190:fn==='liberty'?260:fn==='pyramids'?420:fn==='pyr'?(sg||100)*.85+40:fn==='sphinx'?120:fn==='brooklyn'?520:fn==='manhattanbr'||fn==='williamsburg'?400:fn==='queensboro'?280:fn==='ellis'?110:fn==='notredame'||fn==='stpauls'?110:fn==='parliament'?150:fn==='rialto'?60:130]);
+    for(let[fn,la,lo,hd,sg]of D.lms){let[x,z]=P(la,lo);const[bi]=nearestI(x,z);LMXZ.push([x,z,fn==='eiffel'?190:fn==='liberty'?260:fn==='pyramids'?420:fn==='pyr'?(sg||100)*.85+40:fn==='sphinx'?120:fn==='brooklyn'||fn==='manhattanbr'||fn==='williamsburg'?300:fn==='queensboro'?280:fn==='ellis'?110:fn==='notredame'||fn==='stpauls'?110:fn==='parliament'?150:fn==='rialto'?60:130]);if(FULLBR[fn]){const h=RH[bi],cx=Math.cos(h),cz=Math.sin(h);for(let q=-640;q<=640;q+=35)LMXZ.push([x+cx*q,z+cz*q,34]);}
       const h=hd==='river'?RH[bi]:hd*Math.PI/180;if(hd==='river'){x=RX[bi];z=RZ[bi];}
       // a bridge over the flight line: measure the water it has to span, bank to bank
       if(hd==='river'&&!sg){const ux=Math.cos(RH[bi]),uz=Math.sin(RH[bi]);let w=0;for(const sd of[-1,1])for(let t=0;t<400;t+=2){if(landS(x+ux*t*sd,z+uz*t*sd)>0){w+=t;break;}}sg=w;}
