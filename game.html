@@ -875,8 +875,15 @@ for(const k of[...Object.values(MUSX.CITY_EXTRA).flat(),...MUSX.GENERIC])REC[k]=
     "background:linear-gradient(#2a1a0e,#1a1008);color:#f2deb0;font-family:'Josefin Sans',sans-serif;font-weight:600;font-size:clamp(12px,2.1vh,22px);letter-spacing:.04em;"+
     "box-shadow:0 2px 8px rgba(0,0,0,.45);opacity:0;transform:translateX(-12px);transition:opacity .6s,transform .6s;white-space:nowrap";
   document.body.appendChild(el);let last=null,t=null;
-  setInterval(()=>{const n=Mus.nowPlaying;if(!n||n===last)return;last=n;if(!ST().music)return;el.textContent='\u266A  '+n;el.style.opacity='1';el.style.transform='translateX(0)';
+  setInterval(()=>{const n=Mus.nowPlaying;if(!n||n===last)return;last=n;if(!ST().music)return;const hud=document.getElementById('hud');if(hud&&!hud.classList.contains('hidden'))return;el.textContent='\u266A  '+n;el.style.opacity='1';el.style.transform='translateX(0)';
     clearTimeout(t);t=setTimeout(()=>{el.style.opacity='0';el.style.transform='translateX(-12px)';},5500);},400);}
+// a roomier top panel: the combo no longer sits on the postcard slots, and the tune in play stays under the flight time
+{const st=document.createElement('style');st.textContent=
+  "#dash .dcell{padding-top:7px;padding-bottom:7px}#dash .dr #hudRings{line-height:1.5}#dash .drow2{min-height:15px;margin-top:3px;font-size:11px}"+
+  "#hudTune{font-size:10.5px;color:#e8c878;text-shadow:0 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:4px;min-height:13px;opacity:.92}";
+  document.head.appendChild(st);
+  const tl=document.getElementById('hudTL');if(tl){const d=document.createElement('div');d.id='hudTune';tl.appendChild(d);}
+  setInterval(()=>{const d=document.getElementById('hudTune');if(d){const n=ST().music&&Mus.nowPlaying?'\u266A '+Mus.nowPlaying:'';if(d.textContent!==n)d.textContent=n;}},500);}
 // a recording has no note plan: never let the band's step player run without one
 {const mps=musPlayStep;musPlayStep=function(t){if(!Mus.plan||!Mus.song||!Mus.song.bs)return;return mps(t);};}
 /* ---------------- Wake lock / fullscreen ---------------- */
