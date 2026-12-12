@@ -863,10 +863,12 @@ musTick=function(){
 // the app may be backgrounded: keep the recording in step with the music switch
 document.addEventListener('visibilitychange',()=>{const r=Mus.rec;if(!r)return;if(document.hidden)r.el.pause();else if(ST().music)r.el.play().catch(()=>{});});
 // extra recordings: more tunes per city (music/<city>2.mp3, <city>3.mp3) and a few that can play anywhere (music/generic1-4.mp3)
-const MUSX={};MUSX.CITY_EXTRA={london:['london2','london3'],venice:['venice2','venice3'],paris:['paris2','paris3'],newyork:['newyork2','newyork3'],lisboa:['lisboa2','lisboa3'],cairo:['cairo2','cairo3'],palmira:['palmira2','palmira3'],ouropreto:['ouropreto2','ouropreto3'],rio:['samba2','samba3'],salvador:['samba2','samba3']};
+const MUSX={};MUSX.CITY_EXTRA={london:['london2','london3'],venice:['venice2','venice3'],paris:['paris2','paris3'],newyork:['newyork2','newyork3'],lisboa:['lisboa2','lisboa3'],cairo:['cairo2','cairo3'],palmira:['palmira2','palmira3'],ouropreto:['ouropreto2','ouropreto3'],rio:['samba2','samba3'],salvador:['samba2','samba3'],saopaulo:['saopaulo2','saopaulo3']};
+MUSX.CHASE=['tango2','tango3','galope2','galope3','habanera2','habanera3'];
 MUSX.GENERIC=[];
-MUSX.TITLES={london2:'Fog on the Embankment',london3:'Piccadilly Lights',venice2:'Lanterne sulla Laguna',venice3:'Serenata di San Marco',paris2:'Un Soir à Pigalle',paris3:'Valse des Quais',newyork2:'Speakeasy on Second Avenue',newyork3:'Skyline Stomp',lisboa2:'Fado da Alfama',lisboa3:'Elétrico 28',cairo2:'Moonrise over Giza',cairo3:'The Khan el-Khalili Shuffle',palmira2:'Choro da Fazenda',palmira3:'Saudade de Santos-Dumont',ouropreto2:'Maxixe das Ladeiras',ouropreto3:'Baile no Solar',samba2:'Batucada na Lapa',samba3:'Morro ao Luar'};
-for(const k of[...Object.values(MUSX.CITY_EXTRA).flat(),...MUSX.GENERIC])REC[k]=1;
+MUSX.TITLES={london2:'Fog on the Embankment',london3:'Piccadilly Lights',venice2:'Lanterne sulla Laguna',venice3:'Serenata di San Marco',paris2:'Un Soir à Pigalle',paris3:'Valse des Quais',newyork2:'Speakeasy on Second Avenue',newyork3:'Skyline Stomp',lisboa2:'Fado da Alfama',lisboa3:'Elétrico 28',cairo2:'Moonrise over Giza',cairo3:'The Khan el-Khalili Shuffle',palmira2:'Choro da Fazenda',palmira3:'Saudade de Santos-Dumont',ouropreto2:'Maxixe das Ladeiras',ouropreto3:'Baile no Solar',samba2:'Batucada na Lapa',samba3:'Morro ao Luar',saopaulo2:'Frevo da Paulista',saopaulo3:'Garoa no Viaduto',tango2:'Tango del Contrabandista',tango3:'Sombras en el Puerto',galope2:'Galope do Corvo',galope3:'Fuga pelos Telhados',habanera2:'Habanera de la Noche',habanera3:'El Último Tren'};
+for(const k of[...Object.values(MUSX.CITY_EXTRA).flat(),...MUSX.GENERIC,...MUSX.CHASE])REC[k]=1;
+POOLS.chase.push(...MUSX.CHASE);
 {const st=startTune;startTune=function(name){if(!SONGS[name]&&MUSX.TITLES[name]){recStop(true);Mus.song={title:MUSX.TITLES[name],bs:16};Mus.plan=null;Mus.nowPlaying=MUSX.TITLES[name];recStart(name);return;}st(name);};}
 
 // now playing: the tune's name slides in under the top panel for a few seconds whenever a new one starts
